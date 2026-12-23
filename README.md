@@ -22,9 +22,7 @@ Double-tap to face forward again.
 - Lightning outlines the serpent, and a rumble grows as it closes in
 - Bow arrow and sky beam pointing to the next dark lighthouse
 - Sandbox mode for testing mechanics
+- Two-player online co-op with room codes and spectating (uses PeerJS)
 
 ## License
 MIT
-holy vibe coding le boi I just want to download it as an app
-claudes plan, claudes plan I can't code she on my own
-hey your not Claude "I'm gorilla tag"
