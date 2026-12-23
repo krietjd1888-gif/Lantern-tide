@@ -635,7 +635,7 @@ function drawMap(){mc.clearRect(0,0,130,130);
       mc.save();mc.translate(65,65);mc.rotate(g);mc.beginPath();mc.moveTo(17,0);mc.lineTo(8,-5);mc.lineTo(8,5);mc.fill();mc.restore()}}
   dot(S.x,S.z,coop&&S.dead?'#7ad8ff':'#fff',3);
   // co-op partner: drawn last so nothing covers it, and pinned to the rim when out of range
-  if(coop&&!S.dead&&!mate.dead){dot(mate.x,mate.z,'#fff',5.5,true);dot(mate.x,mate.z,'#1e90ff',4,true)}}
+  if(coop&&!S.dead&&!mate.dead){dot(mate.view.x,mate.view.z,'#fff',5.5,true);dot(mate.view.x,mate.view.z,'#1e90ff',4,true)}}
 reset();applyOpts();
 const clock=new T.Clock();let t=0;
 ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop)dt=0;t+=dt;
@@ -668,6 +668,11 @@ ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop
 // two-player co-op: phones connect directly; the host runs the shared world, each phone runs its own boat
 const PRE='lanterntide-co-';let peer,conn,mate,ghost,sentAt=0;
 const base={update,startCrash,startCut,startWin,flare,end};
+// the shared serpent keeps simulating while one phone plays its death scene, so remember where it really is
+let sim;
+const saveSim=()=>sim=[beast,...segs].map(o=>[o.position.clone(),o.rotation.y]);
+const restoreSim=()=>{if(!sim)return;[beast,...segs].forEach((o,i)=>{o.position.copy(sim[i][0]);o.rotation.set(0,sim[i][1],0)})};
+function clearCut(){cut=-1;crashQ=null;document.body.classList.remove('cine');$('fade').style.opacity=0}
 const send=m=>{if(conn&&conn.open)conn.send(m)};
 const box=document.createElement('div');box.id='coopbox';box.hidden=true;
 box.innerHTML='<button id="hostbtn">Host a room</button><div><input id="code" maxlength="4" placeholder="Code" aria-label="Room code"><button id="joinbtn">Join</button></div><p id="cstat">Relay version. Keep the game open on both phones.</p>';
@@ -696,7 +701,7 @@ function relay(code,host,up){
     receive(m)});
   timer=setInterval(()=>{if(peer!==mine){clearInterval(timer);return}if(!host&&!conn&&client.connected)link.send({hello:1});
     if(conn&&Date.now()-heard>30000)lost()},1000)}
-function lost(){conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
+function lost(){if(coop&&winQ&&cut>=0){conn=null;return}conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
   if(S.dead){finish(false);return}leave();W.t=10;if(ghost)ghost.visible=false;say('Partner lost. You sail on alone.')}
 $('hostbtn').onclick=()=>{if(!setup())return;const code=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random()*23|0]).join('');
   status('Opening a room…');relay(code,true,()=>status(`Room code: ${code}. Waiting for your partner…`))};
@@ -706,46 +711,58 @@ function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t
 function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
   R=seeded(m.seed);reset();R=Math.random;
   D=Object.assign({},MODES[mode],{boat:1});D.speed*=1.15;D.ramp*=1.15;D.oil+=2;S.hp=D.hp;S.dead=false;S.x=isGuest?6:-6;
-  mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true};
+  mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true,dying:false,ts:0,at:performance.now(),vx:0,vz:0,vh:0};
+  mate.view={x:mate.x,z:mate.z,h:mate.h};saveSim();
   ghost=boat.clone();const lights=[];ghost.traverse(o=>{if(o.isLight)lights.push(o)});lights.forEach(o=>o.parent.remove(o));
   const tag=new T.Mesh(new T.OctahedronGeometry(.8),new T.MeshBasicMaterial({color:0x7ad8ff,fog:false}));tag.position.y=13;ghost.add(tag);world.add(ghost);
   // stands in for your own bow lamp while you spectate, since your hidden boat no longer lights the water
   ghost.userData.lamp=new T.PointLight(0xffb060,0,48);ghost.userData.lamp.position.set(0,4,6);ghost.add(ghost.userData.lamp);
   tut=-1;$('tut').style.display='none';$('msg').style.top='';paused=held=false;box.hidden=true;$('over').style.display=$('paused').style.display='none';
   running=true;say(`Co-op: the serpent is faster and beacons need ${D.oil} oil.`)}
-const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe];
+const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe,S.dead&&cut>=0,performance.now()/1000];
 function snapshot(){const h=isles.filter(q=>q.house);return{me:boatState(),b:[beast.position.x,beast.position.z,beast.h,beast.stun],
   o:oils.map(o=>[o.position.x,o.position.z]),c:h.map(q=>[q.lit,q.crank||0]),oil:S.oil,lit:S.lit,w:[W.p,W.a],t:S.time}}
 function receive(m){
   if(m.start){begin(m,true);return}
   if(!coop)return;
   if(m.burn){S.oil=Math.max(0,S.oil-1);return}
-  if(m.end!==undefined){finish(m.end);return}
+  if(m.end!==undefined){if(!(m.end&&winQ))finish(m.end);return}
+  if(m.win!==undefined){const q=isles.filter(q=>q.house)[m.win];if(!q.lit)light(q);S.lit=7;startWin(q);return}
   if(m.flare){beast.stun=D.stun;say('Your partner fired a flare.');return}
-  if(m.me){const[x,z,h,dead,safe]=m.me;if(dead&&!mate.dead&&!S.dead)say('Your partner sank!');Object.assign(mate,{x,z,h,dead,safe})}
+  if(m.me){const[x,z,h,dead,safe,dying,ts]=m.me;if(dead&&!mate.dead&&!S.dead)say('Your partner sank!');const dt=ts-mate.ts;if(dt>0&&dt<1){mate.vx=(x-mate.x)/dt;mate.vz=(z-mate.z)/dt;mate.vh=Math.atan2(Math.sin(h-mate.h),Math.cos(h-mate.h))/dt}else mate.vx=mate.vz=mate.vh=0;
+    Object.assign(mate,{x,z,h,dead,safe,dying,ts,at:performance.now()})}
   if(!m.b||!guest)return;
   mate.beast=m.b;beast.stun=m.b[3];m.o.forEach((p,i)=>{oils[i].position.x=p[0];oils[i].position.z=p[1]});
   if(m.oil>S.oil)tone(660,.25,.2);S.oil=m.oil;S.lit=m.lit;S.time=m.t;W.p=m.w[0];W.a=m.w[1];
   isles.filter(q=>q.house).forEach((q,i)=>{const[lit,crank]=m.c[i];if(!lit&&!S.dead&&crank>q.crank&&q.spot&&Math.hypot(S.x-q.spot.g.position.x,S.z-q.spot.g.position.z)<4.5)say('Cranking the lantern. Hold on.');q.crank=crank;if(q.spot){q.spot.g.visible=!lit;q.spot.fill.scale.setScalar(Math.max(.01,Math.min(1,crank/3)))}
     if(lit&&!q.lit){light(q);if(!S.dead){S.hp=Math.min(D.hp,S.hp+1);showCracks()}say(`Beacon lit, ${m.lit} of 7.`)}})}
 function sink(){if(S.dead)return;S.dead=true;S.hp=0;crunch();send({me:boatState()});say('You sank. Spectating your partner.')}
-function finish(won){if(!coop)return;if(!guest)send({end:won});const c=peer;coop=guest=false;peer=conn=null;setTimeout(()=>c&&c.destroy(),1500);
+function finish(won){if(!coop)return;clearCut();if(!guest)send({end:won});const c=peer;coop=guest=false;peer=conn=null;setTimeout(()=>c&&c.destroy(),1500);
   base.end(won);$('story').textContent=won?'Co-op victory! Both crews brought all seven beacons back.':'Both boats were lost.';status('Host a new room to play again.')}
-startCrash=q=>coop?sink():base.startCrash(q);
-startCut=()=>coop?sink():base.startCut();
-startWin=q=>coop?finish(true):base.startWin(q);
+// each phone plays its own death scene; the match carries on underneath
+function die(scene){if(S.dead)return;scene();sink();running=true}
+startCrash=q=>coop?die(()=>base.startCrash(q)):base.startCrash(q);
+startCut=()=>coop?die(()=>base.startCut()):base.startCut();
+startWin=q=>{if(coop){if(!guest)send({win:isles.filter(q=>q.house).indexOf(q)});if(cut>=0){clearCut();restoreSim()}winQ=q}base.startWin(q)};
+end=won=>{if(!coop)return base.end(won);if(winQ){finish(true);return}clearCut();restoreSim()};
 flare=()=>{const ready=running&&!paused&&S.cool<=0;if(coop&&S.dead)return;base.flare();if(ready&&guest)send({flare:1})};
 $('boost').onpointerdown=()=>{if(coop&&S.dead)return;const was=S.boost;boost();if(guest&&S.boost>was)send({burn:1})};
-function spectate(){S.x=mate.x;S.z=mate.z;S.h=mate.h;S.v=0;boat.visible=false}
+// guess where the partner is between messages, then ease toward the guess instead of jumping
+function smooth(dt){const v=mate.view,age=Math.min(.25,(performance.now()-mate.at)/1000),x=mate.x+mate.vx*age,z=mate.z+mate.vz*age,h=mate.h+mate.vh*age,
+  k=Math.hypot(x-v.x,z-v.z)>25?1:1-Math.exp(-dt*12);v.x+=(x-v.x)*k;v.z+=(z-v.z)*k;v.h+=Math.atan2(Math.sin(h-v.h),Math.cos(h-v.h))*k}
+function spectate(){const v=mate.view;S.x=v.x;S.z=v.z;S.h=v.h;S.v=0;boat.visible=false}
 update=dt=>{
   if(!coop){boat.visible=true;base.update(dt);return}
-  if(S.dead)spectate();else boat.visible=true;
+  smooth(dt);
+  const dying=S.dead&&cut>=0,at=[S.x,S.z,S.h];
+  if(dying)restoreSim();else if(S.dead)spectate();else boat.visible=true;
   if(guest){W.t=99;if(mate.beast){const[x,z,h]=mate.beast,p=beast.position;p.x+=(x-p.x)*.3;p.z+=(z-p.z)*.3;beast.h=h}}
-  base.update(dt);if(!coop)return;
-  if(S.dead){spectate();$('stats').innerHTML=`Spectating<br>Oil ${S.oil}<br>Beacons ${S.lit} / 7`}
-  ghost.visible=!mate.dead;ghost.userData.lamp.intensity=S.dead?1.8:0;ghost.position.set(mate.x,wave(mate.x,mate.z,S.time)*.7,mate.z);ghost.rotation.y=mate.h;
-  if(!guest&&S.dead&&mate.dead){finish(false);return}
-  if(performance.now()-sentAt>66){sentAt=performance.now();send(guest?{me:boatState()}:snapshot())}};
+  base.update(dt);if(!coop||!running)return;
+  saveSim();if(dying){[S.x,S.z,S.h]=at;S.v=0}
+  if(S.dead&&cut<0){spectate();$('stats').innerHTML=`Spectating<br>Oil ${S.oil}<br>Beacons ${S.lit} / 7`}
+  ghost.visible=!mate.dead;ghost.userData.lamp.intensity=S.dead?1.8:0;const v=mate.view;ghost.position.set(v.x,wave(v.x,v.z,S.time)*.7,v.z);ghost.rotation.y=v.h;
+  if(!guest&&S.dead&&mate.dead&&cut<0&&!mate.dying){finish(false);return}
+  if(performance.now()-sentAt>50){sentAt=performance.now();send(guest?{me:boatState()}:snapshot())}};
 function coopTarget(me){const p=beast.position,far=b=>Math.hypot(b.x-p.x,b.z-p.z);
   const open=[me,mate].filter(b=>!b.dead&&!b.safe).sort((a,b)=>far(a)-far(b));return open[0]||(me.dead?mate:me)}
 $('mainbtn').addEventListener('click',leave);
