@@ -72,7 +72,7 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 .card div{flex:1}.card b{display:block;font-size:17px;font-weight:normal}.card span{font-size:26px;color:#fff3}
 .card.got{border-color:var(--lamp)}.card.got img,.card.got .noicon{filter:none}.card.got b,.card.got span{color:var(--lamp)}
 #achback{font:18px Georgia,serif;padding:10px 34px;border:0;border-radius:30px;background:var(--lamp);color:var(--sea)}
-#toast{position:fixed;left:50%;top:calc(52px + env(safe-area-inset-top,0px));z-index:8;display:flex;align-items:center;gap:10px;width:max-content;max-width:90vw;box-sizing:border-box;padding:7px 14px 7px 7px;border-radius:14px;border:1px solid var(--lamp);background:#06141ff2;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,-12px);transition:opacity .3s,transform .3s,visibility .3s}
+#toast{position:fixed;left:50%;top:calc(52px + env(safe-area-inset-top,0px));z-index:45;display:flex;align-items:center;gap:10px;width:max-content;max-width:90vw;box-sizing:border-box;padding:7px 14px 7px 7px;border-radius:14px;border:1px solid var(--lamp);background:#06141ff2;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,-12px);transition:opacity .3s,transform .3s,visibility .3s}
 #toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}#toast img{width:52px;height:52px;border-radius:8px}#toast img[hidden]{display:none}
 #toast small{display:block;font-size:12px;opacity:.75}#toast b{font-weight:normal;color:var(--lamp)}#toast span{font-size:28px;color:var(--lamp)}
 </style></head><body>
@@ -620,6 +620,7 @@ const ACH={
   good:['Good ending','Relight all 7 lighthouses'],
   bad:['Bad ending','Get eaten by the serpent'],
   crash:['Crash ending','Crash your boat and sink'],
+  truth:['True ending','Leave the last lamp dark'],
   prepared:['Prepared','Unlock all upgrades'],
   conqueror:['Conqueror','Unlock all achievements, beat all modes and unlock all upgrades']};
 const ach={},icons={},queue=[];let toasting=false;
@@ -629,7 +630,7 @@ function showAch(){const n=Object.keys(ACH).filter(k=>ach[k]).length,total=Objec
   $('achbtn').textContent=`Achievements ★ ${n}/${total}`;
   $('stars').innerHTML='★'.repeat(n)+`<i>${'★'.repeat(total-n)}</i>`;$('stars').setAttribute('aria-label',`${n} of ${total} stars`);
   $('achcount').textContent=`${n} of ${total} stars earned`;
-  $('achlist').innerHTML=Object.keys(ACH).map(k=>`<div class="card${ach[k]?' got':''}">${icons[k]?`<img src="${icons[k]}" alt="">`:'<i class="noicon"></i>'}<div><b>${ACH[k][0]}</b>${ACH[k][1]}</div><span aria-label="${ach[k]?'earned':'locked'}">${ach[k]?'★':'☆'}</span></div>`).join('')}
+  $('achlist').innerHTML=Object.keys(ACH).map(k=>{const secret=k==='truth'&&!ach[k];return`<div class="card${ach[k]?' got':''}">${icons[k]&&!secret?`<img src="${icons[k]}" alt="">`:'<i class="noicon"></i>'}<div><b>${secret?'???':ACH[k][0]}</b>${secret?'':ACH[k][1]}</div><span aria-label="${ach[k]?'earned':'locked'}">${ach[k]?'★':'☆'}</span></div>`}).join('')}
 function unlock(k){if(ach[k])return;ach[k]=true;saveAch();showAch();queue.push(k);setTimeout(popup,0);
   if(Object.keys(ACH).every(j=>j==='conqueror'||ach[j]))unlock('conqueror')}
 // also credits progress made before achievements existed: best times and owned upgrades
@@ -646,10 +647,10 @@ $('achbtn').onclick=()=>{showAch();$('ach').hidden=false};
 $('achback').onclick=()=>$('ach').hidden=true;
 // each icon is a small staged shot of the real game models, rendered once at load
 function makeIcons(){
-  const N=384,rt=new T.WebGLRenderTarget(N,N),px=new Uint8Array(N*N*4),view=new T.PerspectiveCamera(40,1,.5,600);
+  const N=384,rt=new T.WebGLRenderTarget(N,N,{stencilBuffer:true}),px=new Uint8Array(N*N*4),view=new T.PerspectiveCamera(40,1,.5,600);
   const big=document.createElement('canvas'),small=document.createElement('canvas');big.width=big.height=N;small.width=small.height=192;
   const fill=new T.DirectionalLight(0x9fc0ff,.7);scene.add(fill);
-  const bg=scene.background,fog=scene.fog.color.getHex(),sky=hemi.intensity;
+  const bg=scene.background,fog=scene.fog.color.getHex(),sky=hemi.intensity,range=[scene.fog.near,scene.fog.far];
   scene.background=new T.Color(0x0a1a2b);scene.fog.color.set(0x0a1a2b);hemi.intensity=1.5;rain.visible=false;
   sea.position.set(0,0,0);waves(0);
   // camera sits at angle az around the target (tx,ty), dist away, raised by el radians
@@ -672,10 +673,16 @@ function makeIcons(){
       aim(.2,.25,32,-1.5,4)},
     prepared(){sail(-.7,-.6,.85);const ring=mesh(new T.TorusGeometry(7,.22,6,48),glow(0xffd27a),0,1.3,0,world);ring.rotation.x=Math.PI/2;
       for(const[x,z] of[[-5,3],[5,3.5],[5.5,-3]])makeOil().position.set(x,1.8,z);aim(0,.36,25,0,2.8)},
+    truth(){ // the last picture of the true ending: the shape under the water, seen from above
+      makeBeast();beast.position.z=-18;shadePose(2.6);
+      stage={};makeShade();castShade(1);beast.visible=false;for(const g of segs)g.visible=false;stage=null;
+      scene.background.set(0);scene.fog.color.set(0);Object.assign(scene.fog,{near:150,far:520});hemi.intensity=.6;fill.intensity=0;
+      view.position.set(0,150,7+14);view.lookAt(0,0,7)},
     conqueror(){const q=tower(2,-6,10,Math.PI/2+.25);const other=q.beam.clone();other.rotation.y=-Math.PI/2-.25;world.add(other);
       serpent(-14,3,-4,-Math.PI/2+.7,-.15,.45);sail(5,16,-Math.PI/2+.3);aim(0,.16,58,-2,10)}};
   for(const k in ACH){
     world=new T.Group();scene.add(world);isles=[];
+    scene.background.set(0x0a1a2b);scene.fog.color.set(0x0a1a2b);[scene.fog.near,scene.fog.far]=range;hemi.intensity=1.5;fill.intensity=.7;
     try{shots[k]();ren.setRenderTarget(rt);ren.render(scene,view);ren.readRenderTargetPixels(rt,0,0,N,N,px);
       const c=big.getContext('2d'),img=c.createImageData(N,N);
       for(let y=0;y<N;y++)img.data.set(px.subarray((N-1-y)*N*4,(N-y)*N*4),y*N*4);
@@ -685,7 +692,7 @@ function makeIcons(){
     for(const w of wraiths){w.g.visible=false;w.veil.opacity=w.inner.opacity=w.face.opacity=0}
     scene.remove(world)}
   ren.setRenderTarget(null);rt.dispose();scene.remove(fill);world=null;
-  scene.background=bg;scene.fog.color.set(fog);hemi.intensity=sky}
+  scene.background=bg;scene.fog.color.set(fog);[scene.fog.near,scene.fog.far]=range;hemi.intensity=sky}
 const intro=$('story').textContent;
 $('set2').onclick=()=>$('gear').onclick();
 $('sand2').onclick=()=>$('sandbtn').onclick();
@@ -1035,6 +1042,9 @@ function swim(t,dt){ // head on its path, body following it like a chain
   let lead=p;segs.forEach((g,i)=>{const s=g.position,dx=s.x-lead.x,dz=s.z-lead.z,d=Math.hypot(dx,dz)||1;s.x=lead.x+dx/d*4.3;s.z=lead.z+dz/d*4.3;
     s.y=mawAt(t-(i+1)*.16)[1]-1+Math.sin(t*3-i*.6)*1.4;
     g.rotation.set(Math.atan2(s.y-lead.y,4.3)*.6,Math.atan2(-dx,-dz),0,'YXZ');lead=s})}
+// the Maw's swimming pose u seconds into the bird's-eye shot
+function shadePose(u){const p=beast.position,h=Math.PI+Math.cos(u*1.7)*.22;p.x=Math.sin(u*1.7)*5;p.y=-12;beast.h=h;beast.rotation.set(0,h,0,'YXZ');jaw.rotation.x=.08;
+  let lead=p;segs.forEach((g,i)=>{const s=g.position;s.x=Math.sin((u-(i+1)*.3)*1.7)*(5+i*.35);s.z=lead.z+4.3;s.y=-12;g.rotation.set(0,Math.atan2(lead.x-s.x,lead.z-s.z),0);lead=s})}
 function darkScene(dt){const was=cut;cut+=dt;const q=winQ,t=cut,at=v=>was<v&&t>=v;
   if(!stage)setStage();
   const fov=cam.aspect<1?80:65;if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()} // wider on upright phones
@@ -1078,9 +1088,8 @@ function darkScene(dt){const was=cut;cut+=dt;const q=winQ,t=cut,at=v=>was<v&&t>=
   else{ // bird's eye: a silhouette beneath the surface, heading out to sea
     if(at(37)){makeShade();beast.visible=false;for(const g of segs)g.visible=false;scene.fog.near=150;scene.fog.far=520;
       beast.position.set(0,-12,-18);segs.forEach((g,i)=>g.position.set(0,-12,-18+(i+1)*4.3));S.x=0;S.z=DOCK;S.v=0}
-    const u=t-37,sway=Math.sin(u*1.7),h=Math.PI+Math.cos(u*1.7)*.22,p=beast.position,speed=6+u*.9;
-    p.set(sway*5,-12,p.z-speed*dt);beast.h=h;beast.rotation.set(0,h,0,'YXZ');jaw.rotation.x=.08;
-    let lead=p;segs.forEach((g,i)=>{const s=g.position;s.x=Math.sin((u-(i+1)*.3)*1.7)*(5+i*.35);s.z=lead.z+4.3;s.y=-12;g.rotation.set(0,Math.atan2(lead.x-s.x,lead.z-s.z),0);lead=s});
+    const u=t-37,p=beast.position,speed=6+u*.9;
+    p.z-=speed*dt;shadePose(u);
     boat.position.set(0,boat.position.y,DOCK);boat.rotation.y=0;
     castShade(1-ease((u-4)/6));
     const cz=-4-ease(u/11)*42,high=105+ease(u/11)*55;look(0,high,cz+10,0,0,cz);
@@ -1093,7 +1102,7 @@ function ending(){document.body.classList.remove('cine');$('fade').style.opacity
   cut=-1;
 
   end(true);fade('');$('story').textContent='Seven lamps are dark. The Maw is free.';
-  show('end','<h1 style="margin-top:22vh;color:#8aa">The Dark Tide</h1><p>You reached the dock. Behind you, the water closed without a sound.</p><p>The keepers chose this. Now so have you.</p>',[['Return to harbour',hide]])}
+  show('end','<h1 style="margin-top:22vh;color:#8aa">The True Ending</h1><p>You reached the dock. Behind you, the water closed without a sound.</p><p>The keepers chose this. Now so have you.</p>',[['Return to harbour',hide]]);unlock('truth')}
 function loreMsg(m){
   if(m.got!==undefined){take(m.got);if(pal&&!pal.found.includes(m.got))pal.found.push(m.got);for(const r of ruins)if(r.id===m.got){r.id=null;r.paper.visible=false}say('Your partner found a page. It is in your journal.');return true}
   if(m.ask){ask();return true}if(m.unask){hide();return true}
