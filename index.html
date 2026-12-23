@@ -63,6 +63,18 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 #how{max-width:30em;position:relative}#how[hidden]{display:none}
 #mainbtn{font:16px Georgia,serif;padding:9px 22px;border-radius:30px;border:1px solid #fff6;background:transparent;color:var(--foam)}
 #coopbox{display:grid;gap:8px;justify-items:center;position:relative}#coopbox[hidden]{display:none}#coopbox button,#code{font:16px Georgia,serif;padding:9px 16px;border-radius:10px;border:1px solid var(--lamp);background:#06141f;color:var(--foam)}#code{width:5em;margin-right:8px;text-transform:uppercase;user-select:text;-webkit-user-select:text;touch-action:auto}
+#ach{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;overflow:auto;padding:64px 20px 24px;background:#06141f;text-align:center}
+#ach[hidden]{display:none}#ach>*{flex-shrink:0}#ach h2{margin:0;font-size:2rem;font-weight:normal;color:var(--lamp)}
+#stars{font-size:30px;letter-spacing:4px;color:var(--lamp)}#stars i{font-style:normal;color:#fff3}
+#achlist{display:grid;gap:10px;width:100%;max-width:360px}
+.card{display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;border-radius:14px;border:1px solid #fff3;background:#0008;text-align:left;line-height:1.35;font-size:14px}
+.card img,.card .noicon{flex:none;width:80px;height:80px;border-radius:10px;background:#0b2436;filter:grayscale(1) brightness(.55)}
+.card div{flex:1}.card b{display:block;font-size:17px;font-weight:normal}.card span{font-size:26px;color:#fff3}
+.card.got{border-color:var(--lamp)}.card.got img,.card.got .noicon{filter:none}.card.got b,.card.got span{color:var(--lamp)}
+#achback{font:18px Georgia,serif;padding:10px 34px;border:0;border-radius:30px;background:var(--lamp);color:var(--sea)}
+#toast{position:fixed;left:50%;top:calc(52px + env(safe-area-inset-top,0px));z-index:8;display:flex;align-items:center;gap:10px;width:max-content;max-width:90vw;box-sizing:border-box;padding:7px 14px 7px 7px;border-radius:14px;border:1px solid var(--lamp);background:#06141ff2;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,-12px);transition:opacity .3s,transform .3s,visibility .3s}
+#toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}#toast img{width:52px;height:52px;border-radius:8px}#toast img[hidden]{display:none}
+#toast small{display:block;font-size:12px;opacity:.75}#toast b{font-weight:normal;color:var(--lamp)}#toast span{font-size:28px;color:var(--lamp)}
 </style></head><body>
 <div id="gl"></div>
 <style>#gear{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:5;font:15px Georgia,serif;padding:8px 14px;border-radius:20px;border:1px solid #fff6;background:#0009;color:var(--foam)}
@@ -73,6 +85,8 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <div id="shop" hidden><h2>Upgrades</h2><div id="bank"></div><div id="items"></div><button id="shopback">Back</button></div>
 <button class="h" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
 <div id="paused"><h2>Paused</h2><button id="resume">Resume</button><button id="mainbtn">Main menu</button></div>
+<div id="ach" hidden><h2>Achievements</h2><div id="stars" role="img"></div><div id="achcount"></div><div id="achlist"></div><button id="achback">Back</button></div>
+<div id="toast" role="status"><img id="toastimg" alt=""><div><small>Achievement unlocked</small><b id="toastname"></b></div><span aria-hidden="true">★</span></div>
 <div id="menu"><div id="sliders" style="display:grid;gap:14px"></div><div id="opts">
 <label class="row">First person<input type="checkbox" id="opt-fp"></label>
 <label class="row">Minimap<input type="checkbox" id="opt-map"></label>
@@ -83,6 +97,7 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <div class="btns"><button id="export">Export save</button><button id="import">Import save</button><button id="wipe">Reset progress</button></div>
 <div id="note" role="status"></div></div><button id="sandbtn">Open sandbox</button><button id="done">Done</button></div>
 <div id="fade" style="position:fixed;inset:0;background:#000;pointer-events:none;opacity:0"></div>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Homemade+Apple&family=Reenie+Beanie&family=Nothing+You+Could+Do&family=La+Belle+Aurore&family=Shadows+Into+Light&family=Cedarville+Cursive&family=Dawning+of+a+New+Day&display=swap">
 <style>.bar{position:fixed;left:0;right:0;height:0;background:#000;transition:height .6s}.cine .bar{height:11%}.cine .h{visibility:hidden}</style>
 <div class="bar" style="top:0"></div><div class="bar" style="bottom:0"></div>
 <div id="dread" style="position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 50px #900;opacity:0"></div>
@@ -99,7 +114,7 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <button id="go">Set sail</button>
 <div id="modes"><button data-mode="easy">Easy</button><button data-mode="normal">Normal</button><button data-mode="nightmare">Nightmare</button></div>
 <p id="rules"></p>
-<div class="list"><button id="shopbtn">Upgrades</button><button id="sand2">Sandbox</button><button id="set2">Settings</button><button id="howbtn" aria-expanded="false">How to play</button></div>
+<div class="list"><button id="achbtn" style="grid-column:1/-1">Achievements</button><button id="shopbtn">Upgrades</button><button id="sand2">Sandbox</button><button id="set2">Settings</button><button id="howbtn" aria-expanded="false">How to play</button></div>
 <div id="how" hidden><p>Gather oil, then sail into a dark lighthouse's gold circle to relight it. Your boat holds itself in place while you crank; pull back or boost to leave early. Steer with the stick or WASD / arrow keys. Flare with the button or Space. Boost (or Shift) burns 1 oil. Drag (or Q and E) to look around, and double-tap to face forward.</p><button id="learn"></button></div>
 <p id="best"></p></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -125,22 +140,26 @@ let mode='normal',D=MODES.normal;
 const SHOP={
   sail:{name:'Reinforced sail',cost:30,text:'Ship is 10% faster.'},
   keel:{name:'Iron keel',cost:60,text:'+1 hull.'},
-  flare:{name:'Bright flare',cost:90,text:'Flare scares 3s longer and recharges 5s sooner.'}};
+  flare:{name:'Bright flare',cost:90,text:'Flare scares 3s longer and recharges 5s sooner.'},
+  light:{name:'Brighter light',cost:45,text:'Lighthouse light reaches 10% farther and your lantern is 15% brighter.'}};
 const shop={earned:0,owned:{}};
 function addShop(o){if(!o)return;if(Number.isFinite(o.earned))shop.earned=Math.max(shop.earned,Math.floor(o.earned));
   for(const k in SHOP)if(o.owned&&o.owned[k]===true)shop.owned[k]=true;shop.earned=Math.max(shop.earned,spent())}
 function spent(){return Object.keys(SHOP).reduce((n,k)=>n+(shop.owned[k]?SHOP[k].cost:0),0)}
 const saveShop=()=>{try{localStorage.setItem('tide-shop',JSON.stringify(shop))}catch(e){}};
 function stats(m){const p=Object.assign({},MODES[m]);if(shop.owned.keel)p.hp++;if(shop.owned.flare){p.stun+=3;p.cool-=5}p.boat=shop.owned.sail?1.1:1;return p}
+// like the other upgrades, this one is solo only
+const reach=()=>shop.owned.light&&!coop?1.1:1;
 const itemBtns={};
 const ICONS={ // small line drawings: sail, shield, flare burst
   sail:'<path d="M15 3v19H5zM18 8l9 14h-9zM4 25h24l-4 5H8z"/>',
   keel:'<path d="M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7zM16 10v12M10 16h12"/>',
-  flare:'<circle cx="16" cy="16" r="5"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5M6 6l4 4M22 22l4 4M26 6l-4 4M10 22l-4 4"/>'};
+  flare:'<circle cx="16" cy="16" r="5"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5M6 6l4 4M22 22l4 4M26 6l-4 4M10 22l-4 4"/>',
+  light:'<path d="M11 29l2-17h6l2 17zM12 12V7l4-4 4 4v5M2 6l6 3M2 16l6-2M30 6l-6 3M30 16l-6-2"/>'};
 function showShop(){const left=shop.earned-spent();$('bank').textContent=`Oil to spend: ${left}`;
   for(const k in SHOP){const u=SHOP[k],b=itemBtns[k];b.innerHTML=`<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[k]}</svg><span>${u.name} (${shop.owned[k]?'owned':u.cost+' oil'}): ${u.text}</span>`;b.disabled=!!shop.owned[k]||left<u.cost}}
 for(const k in SHOP){const b=itemBtns[k]=document.createElement('button');$('items').appendChild(b);
-  b.onclick=()=>{if(shop.owned[k]||shop.earned-spent()<SHOP[k].cost)return;shop.owned[k]=true;saveShop();showShop();pick(mode)}}
+  b.onclick=()=>{if(shop.owned[k]||shop.earned-spent()<SHOP[k].cost)return;shop.owned[k]=true;saveShop();showShop();pick(mode);checkAch()}}
 $('shopbtn').onclick=()=>{showShop();$('shop').hidden=false};
 $('shopback').onclick=()=>$('shop').hidden=true;
 try{addShop(JSON.parse(localStorage.getItem('tide-shop')))}catch(e){}
@@ -177,7 +196,7 @@ const splash=()=>{noise(1.6,'bandpass',1800,250,.7,.05);tone(90,.8,.6,0,'sine',3
 const crunch=()=>{for(let i=0;i<6;i++){noise(.12,'bandpass',900+R()*2000,300,.8,.005,i*.07);tone(160-i*18,.15,.4,i*.07,'square',40)}splash()};
 function roar(){if(!ac)return;const n=ac.currentTime,f=ac.createBiquadFilter(),g=ac.createGain();f.frequency.value=420;g.gain.setValueAtTime(.001,n);g.gain.exponentialRampToValueAtTime(.7,n+.2);g.gain.exponentialRampToValueAtTime(.001,n+2);f.connect(g);g.connect(out('monster'));
   for(const hz of[55,58,83]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(hz*1.6,n);o.frequency.exponentialRampToValueAtTime(hz*.6,n+2);o.connect(f);o.start(n);o.stop(n+2)}noise(2,'bandpass',600,150,.5,.2,0,false,'monster')}
-function startCut(){if(opt.skip){end(false);return}running=false;cut=0;debris=[];beast.rotation.order='YXZ';document.body.classList.add('cine');roar()}
+function startCut(){if(!sandbox)unlock('bad');if(opt.skip){end(false);return}running=false;cut=0;debris=[];beast.rotation.order='YXZ';document.body.classList.add('cine');roar()}
 let winQ=null,crashQ=null,cracks=[];
 function makeCracks(){cracks=[];const black=glow(0x050302),pale=glow(0xd8aa70);
   const top=(x,z)=>new T.Vector3(x,.87+.6*(1.3+.12*z)-.35*Math.abs(x),z);
@@ -190,7 +209,7 @@ function makeCracks(){cracks=[];const black=glow(0x050302),pale=glow(0xd8aa70);
     mesh(new T.BoxGeometry(.14,1,.08),black,n*.5-.5,.8,-2.56,g).rotation.z=n-.8;
     cracks.push(g)})}
 const showCracks=()=>cracks.forEach((g,i)=>g.visible=i<Math.ceil((D.hp-S.hp)*3/(D.hp-1)));
-function startCrash(q){if(opt.skip){crashQ=q;crunch();end(false);return}running=false;crashQ=q;cut=0;debris=[];boat.rotation.order='YXZ';cracks.forEach(g=>g.visible=true);document.body.classList.add('cine')}
+function startCrash(q){if(!sandbox)unlock('crash');if(opt.skip){crashQ=q;crunch();end(false);return}running=false;crashQ=q;cut=0;debris=[];boat.rotation.order='YXZ';cracks.forEach(g=>g.visible=true);document.body.classList.add('cine')}
 function crashScene(dt){const was=cut;cut+=dt;const q=crashQ,dx=S.x-q.x,dz=S.z-q.z,l=Math.hypot(dx,dz),nx=dx/l,nz=dz/l,k=Math.min(1,cut/1.3),d=q.r+3+14*(1-k*k),t=Math.max(0,cut-1.3);
   boat.position.set(q.x+nx*d,.4-t*t*.3,q.z+nz*d);boat.rotation.set(Math.min(.8,t*.3),Math.atan2(-nx,-nz),Math.min(1,t*.35));
   if(was<1.3&&cut>=1.3){crunch();for(let i=0;i<28;i++){const c=mesh(new T.BoxGeometry(.25,.15,.8+R()*1.8),mat(i%5?0x8a4f2d:0xf0e6d0),boat.position.x,2,boat.position.z,world);debris.push({c,x:nx*5+R()*14-7,y:5+R()*11,z:nz*5+R()*14-7})}}
@@ -200,8 +219,8 @@ function crashScene(dt){const was=cut;cut+=dt;const q=crashQ,dx=S.x-q.x,dz=S.z-q
   if(!opt.still&&cut>1.3&&cut<1.8){cam.position.x+=R()-.5;cam.position.y+=R()-.5}
   cam.lookAt(q.x+nx*(q.r+4),2,q.z+nz*(q.r+4));
   if(was<6&&cut>=6){document.body.classList.remove('cine');end(false)}}
-function startWin(q){if(opt.skip){end(true);return}running=false;winQ=q;cut=0;beast.rotation.order='YXZ';document.body.classList.add('cine');thump(.8)}
-function winScene(dt){const was=cut;cut+=dt;const q=winQ,a=Math.atan2(S.x-q.x,S.z-q.z);q.beam.rotation.y+=dt*1.5;
+function startWin(q){if(!sandbox){unlock(mode);unlock('good')}if(opt.skip){end(true);return}running=false;winQ=q;cut=0;beast.rotation.order='YXZ';document.body.classList.add('cine');thump(.8)}
+function winScene(dt){if(winQ.dark)return darkScene(dt);const was=cut;cut+=dt;const q=winQ,a=Math.atan2(S.x-q.x,S.z-q.z);q.beam.rotation.y+=dt*1.5;
   $('fade').style.opacity=Math.max(0,1-Math.abs(cut-3.5)*2.5);
   const ox=Math.sin(a),oz=Math.cos(a),h=a+Math.PI/2,cx=q.x+ox*(q.r+45),cz=q.z+oz*(q.r+45),t=cut-3.5;
   const path=u=>{const d=u*11-18,y=u<0?-14+u*8:u<3.2?-14+28*Math.sin(Math.PI*u/3.2):-14-(u-3.2)*12;return[cx+Math.sin(h)*d,y,cz+Math.cos(h)*d]};
@@ -293,8 +312,8 @@ const stars=new T.Points(stg,new T.PointsMaterial({color:0xffffff,size:1.2,fog:f
 
 let isles,oils,beast,segs,jaw,boat,S,running=false,msgT=0,world,ac,beat=0;
 function light(q){q.lit=true;q.lamp.material.color.set(0xffe9a8);
-  const d=mesh(new T.CircleGeometry(q.r+13,40),new T.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.22,depthWrite:false}),q.x,1.2,q.z,world);d.rotation.x=-Math.PI/2;
-  q.beam=new T.Group();q.beam.position.set(q.x,20,q.z);world.add(q.beam);
+  const d=mesh(new T.CircleGeometry((q.r+13)*reach(),40),new T.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.22,depthWrite:false}),q.x,1.2,q.z,world);d.rotation.x=-Math.PI/2;
+  q.disc=d;q.beam=new T.Group();q.beam.position.set(q.x,20,q.z);world.add(q.beam);
   mesh(new T.ConeGeometry(5,50,12,1,true),new T.MeshBasicMaterial({color:0xffe9a8,transparent:true,opacity:.18,depthWrite:false,side:T.DoubleSide}),0,0,25,q.beam).rotation.x=-Math.PI/2}
 function thump(v){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.frequency.setValueAtTime(70,n);o.frequency.exponentialRampToValueAtTime(30,n+.25);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+.3);o.connect(g);g.connect(out('monster'));o.start(n);o.stop(n+.3)}
 function makeBeast(){
@@ -444,10 +463,10 @@ function sandButton(name,fn){const b=document.createElement('button');b.textCont
   b.onclick=()=>{if(running&&!paused){fn();b.blur()}};sand.appendChild(b)}
 sandButton('Spawn wraiths',()=>{S.wraith=true;say('Wraiths summoned. Flare to banish them.')});
 sandButton('Bring serpent',()=>{const x=S.x-Math.sin(S.h)*40,z=S.z-Math.cos(S.h)*40;beast.position.set(x,1,z);beast.h=S.h;beast.stun=0;S.time=Math.max(S.time,9);
-  say(isles.some(q=>q.lit&&Math.hypot(q.x-S.x,q.z-S.z)<q.r+13)?'Serpent is here. It attacks once you leave the beacon ring.':'Serpent is here!')});
+  say(isles.some(q=>q.lit&&Math.hypot(q.x-S.x,q.z-S.z)<(q.r+13)*reach())?'Serpent is here. It attacks once you leave the beacon ring.':'Serpent is here!')});
 sandButton('Start squall',()=>{W.p=1;W.t=0;W.a=R()*6.283});
 sandButton('Add 10 oil',()=>{S.oil+=10});
-sandButton('Exit sandbox',()=>{sandbox=false;running=false;zoomMap(false);$('over').style.display='flex';$('story').textContent='You left the sandbox.';$('go').textContent='Set sail'});
+sandButton('Exit sandbox',()=>{fade('dip',true);sandbox=false;running=false;zoomMap(false);$('over').style.display='flex';$('story').textContent='You left the sandbox.';$('go').textContent='Set sail'});
 $('sandbtn').onclick=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();ambience();
   paused=held=false;$('menu').style.display=$('paused').style.display=$('over').style.display='none';document.body.classList.remove('cine');
   reset();sandbox=true;running=true;tut=-1;$('tut').style.display='none';$('msg').style.top='';S.z=-20;S.oil=20;say('Sandbox. Nothing here is saved.')};
@@ -477,12 +496,97 @@ function pointer(){
   skyBeam.position.set(goal.x,88,goal.z);
   needle.position.set(S.x+Math.sin(S.h)*6,boat.position.y+1.9+Math.sin(S.time*3)*.12,S.z+Math.cos(S.h)*6);
   needle.rotation.y=Math.atan2(goal.x-S.x,goal.z-S.z)}
+// achievements: one star each, kept with the save
+const ACH={
+  easy:['Easy sail','Beat easy mode'],
+  normal:['Normal voyage','Beat normal mode'],
+  nightmare:['Nightmare passage','Beat nightmare mode'],
+  good:['Good ending','Relight all 7 lighthouses'],
+  bad:['Bad ending','Get eaten by the serpent'],
+  crash:['Crash ending','Crash your boat and sink'],
+  prepared:['Prepared','Unlock all upgrades'],
+  conqueror:['Conqueror','Unlock all achievements, beat all modes and unlock all upgrades']};
+const ach={},icons={},queue=[];let toasting=false;
+function addAch(o){for(const k in ACH)if(o&&o[k]===true)ach[k]=true}
+const saveAch=()=>{try{localStorage.setItem('tide-ach',JSON.stringify(ach))}catch(e){}};
+function showAch(){const n=Object.keys(ACH).filter(k=>ach[k]).length,total=Object.keys(ACH).length;
+  $('achbtn').textContent=`Achievements ★ ${n}/${total}`;
+  $('stars').innerHTML='★'.repeat(n)+`<i>${'★'.repeat(total-n)}</i>`;$('stars').setAttribute('aria-label',`${n} of ${total} stars`);
+  $('achcount').textContent=`${n} of ${total} stars earned`;
+  $('achlist').innerHTML=Object.keys(ACH).map(k=>`<div class="card${ach[k]?' got':''}">${icons[k]?`<img src="${icons[k]}" alt="">`:'<i class="noicon"></i>'}<div><b>${ACH[k][0]}</b>${ACH[k][1]}</div><span aria-label="${ach[k]?'earned':'locked'}">${ach[k]?'★':'☆'}</span></div>`).join('')}
+function unlock(k){if(ach[k])return;ach[k]=true;saveAch();showAch();queue.push(k);setTimeout(popup,0);
+  if(Object.keys(ACH).every(j=>j==='conqueror'||ach[j]))unlock('conqueror')}
+// also credits progress made before achievements existed: best times and owned upgrades
+function checkAch(){for(const m in MODES)if(best[m]){unlock(m);unlock('good')}
+  if(Object.keys(SHOP).every(k=>shop.owned[k]))unlock('prepared');
+  if(Object.keys(ACH).every(j=>j==='conqueror'||ach[j]))unlock('conqueror')}
+// one popup at a time; they wait for a cutscene to finish
+function popup(){if(toasting||!queue.length)return;toasting=true;
+  if(document.body.classList.contains('cine')){setTimeout(()=>{toasting=false;popup()},300);return}
+  const k=queue.shift();$('toastname').textContent=ACH[k][0];$('toastimg').hidden=!icons[k];if(icons[k])$('toastimg').src=icons[k];
+  $('toast').className='show';tone(784,.3,.18,0,'triangle');tone(1175,.6,.18,.12,'triangle');
+  setTimeout(()=>{$('toast').className='';setTimeout(()=>{toasting=false;popup()},350)},3200)}
+$('achbtn').onclick=()=>{showAch();$('ach').hidden=false};
+$('achback').onclick=()=>$('ach').hidden=true;
+// each icon is a small staged shot of the real game models, rendered once at load
+function makeIcons(){
+  const N=384,rt=new T.WebGLRenderTarget(N,N),px=new Uint8Array(N*N*4),view=new T.PerspectiveCamera(40,1,.5,600);
+  const big=document.createElement('canvas'),small=document.createElement('canvas');big.width=big.height=N;small.width=small.height=192;
+  const fill=new T.DirectionalLight(0x9fc0ff,.7);scene.add(fill);
+  const bg=scene.background,fog=scene.fog.color.getHex(),sky=hemi.intensity;
+  scene.background=new T.Color(0x0a1a2b);scene.fog.color.set(0x0a1a2b);hemi.intensity=1.5;rain.visible=false;
+  sea.position.set(0,0,0);const P=sg.attributes.position;for(let i=0;i<P.count;i++)P.setY(i,wave(P.getX(i),P.getZ(i),0));P.needsUpdate=true;
+  // camera sits at angle az around the target (tx,ty), dist away, raised by el radians
+  const aim=(az,el,dist,tx,ty)=>{view.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);view.lookAt(tx,ty,0);fill.position.set(Math.sin(az+.5)*40,30,Math.cos(az+.5)*40)};
+  const sail=(x,z,h,y=0)=>{makeBoat();boat.position.set(x,y,z);boat.rotation.y=h;return boat};
+  const tower=(x,z,r,beam)=>{island(x,z,r,true);const q=isles[isles.length-1];if(beam!==undefined){light(q);q.beam.rotation.y=beam}return q};
+  const serpent=(x,y,z,h,pitch,open)=>{makeBeast();beast.position.set(x,y,z);beast.rotation.order='YXZ';beast.rotation.set(pitch,h,0);jaw.rotation.x=open;
+    segs.forEach((g,i)=>{const d=7+i*4.3;g.position.set(x-Math.sin(h)*d,Math.sin(i*.8+1)*3,z-Math.cos(h)*d);g.rotation.y=h})};
+  const shots={
+    easy(){sail(-1.1,.4,2.4+Math.PI/2);aim(2.4,-.05,19,0,4.2)}, // calm water under the red moon
+    normal(){sail(-2.5,0,Math.PI/2);for(const[x,z] of[[6,3],[9,-4],[4,-9]])makeOil().position.set(x,1.8,z);tower(-13,-58,9,-1);aim(0,.08,24,1,4.5)},
+    nightmare(){sail(-1,0,Math.PI/2+.3);
+      [[-5.8,5,1,.6],[5.8,5.5,0,-.6],[.5,8.5,-4,0]].forEach(([x,y,z,r],i)=>{const w=wraiths[i];w.g.visible=true;w.g.position.set(x,y,z);w.g.rotation.set(.15,r,0);w.veil.opacity=.65;w.inner.opacity=.55;w.face.opacity=.95});
+      aim(0,.14,25,0,5)},
+    good(){tower(0,0,11,Math.PI/2+.5);tower(-30,-62,8,-.6);tower(32,-70,8,.7);sail(-9,19,Math.PI/2);aim(0,.14,54,0,11)},
+    bad(){serpent(-6,6,0,Math.PI/2-.35,-.35,.75);const b=sail(6,5,Math.PI/2);b.rotation.z=.35;aim(.15,.1,48,-1,6)},
+    crash(){island(-11,-1,9);const b=sail(3.5,2,-Math.PI/2+.25,-.3);b.rotation.order='YXZ';b.rotation.set(.3,-Math.PI/2+.25,.5);
+      makeCracks();cracks.forEach(g=>g.visible=true);
+      for(let i=0;i<22;i++){const c=mesh(new T.BoxGeometry(.25,.15,.8+R()*1.8),mat(i%5?0x8a4f2d:0xf0e6d0),R()*13-4,.8+(i%3?0:R()*6),R()*11-2,world);c.rotation.set(i%3?0:R()*3,R()*6,i%3?0:R()*3)}
+      aim(.2,.25,32,-1.5,4)},
+    prepared(){sail(-.7,-.6,.85);const ring=mesh(new T.TorusGeometry(7,.22,6,48),glow(0xffd27a),0,1.3,0,world);ring.rotation.x=Math.PI/2;
+      for(const[x,z] of[[-5,3],[5,3.5],[5.5,-3]])makeOil().position.set(x,1.8,z);aim(0,.36,25,0,2.8)},
+    conqueror(){const q=tower(2,-6,10,Math.PI/2+.25);const other=q.beam.clone();other.rotation.y=-Math.PI/2-.25;world.add(other);
+      serpent(-14,3,-4,-Math.PI/2+.7,-.15,.45);sail(5,16,-Math.PI/2+.3);aim(0,.16,58,-2,10)}};
+  for(const k in ACH){
+    world=new T.Group();scene.add(world);isles=[];
+    try{shots[k]();ren.setRenderTarget(rt);ren.render(scene,view);ren.readRenderTargetPixels(rt,0,0,N,N,px);
+      const c=big.getContext('2d'),img=c.createImageData(N,N);
+      for(let y=0;y<N;y++)img.data.set(px.subarray((N-1-y)*N*4,(N-y)*N*4),y*N*4);
+      for(let i=3;i<img.data.length;i+=4)img.data[i]=255;
+      c.putImageData(img,0,0);small.getContext('2d').drawImage(big,0,0,192,192);icons[k]=small.toDataURL('image/jpeg',.9)}
+    catch(e){console.warn('icon '+k,e)}
+    for(const w of wraiths){w.g.visible=false;w.veil.opacity=w.inner.opacity=w.face.opacity=0}
+    scene.remove(world)}
+  ren.setRenderTarget(null);rt.dispose();scene.remove(fill);world=null;
+  scene.background=bg;scene.fog.color.set(fog);hemi.intensity=sky}
 const intro=$('story').textContent;
 $('set2').onclick=()=>$('gear').onclick();
 $('sand2').onclick=()=>$('sandbtn').onclick();
 $('howbtn').onclick=()=>{const h=$('how');h.hidden=!h.hidden;$('howbtn').setAttribute('aria-expanded',!h.hidden)};
 $('mainbtn').onclick=()=>{setPause(false);running=false;sandbox=false;zoomMap(false);$('story').textContent=intro;$('go').textContent='Set sail';$('over').style.display='flex'};
+function makeOil(){const o=mesh(new T.OctahedronGeometry(1.1),glow(0xffb347),0,1.5,0,world);mesh(cyl(.28,.36,.6,6),mat(0x6b4228),0,1.25,0,o);mesh(cyl(.82,.82,.18,4),mat(0x3a4048),0,0,0,o);return o}
+function makeBoat(){
+  boat=new T.Group();world.add(boat);
+  const hull=mesh(cyl(1.6,1,5,6),mat(0x8a4f2d),0,.8,0,boat);hull.rotation.x=Math.PI/2;hull.scale.z=.6;
+  const bow=mesh(new T.ConeGeometry(1.6,2.5,6),mat(0x8a4f2d),0,.8,3.7,boat);bow.rotation.x=Math.PI/2;bow.scale.z=.6;
+  mesh(cyl(.15,.15,7),mat(0x4a2e1c),0,4,0,boat);
+  makeSail(boat);fitBoat(boat);
+  mesh(cyl(.08,.08,1.6),mat(0x4a2e1c),0,2,4,boat);mesh(new T.SphereGeometry(.35,8,8),glow(0xffd27a),0,3,4,boat);
+  const lamp=new T.PointLight(0xffb060,shop.owned.light&&!coop?1.8*1.15:1.8,48);lamp.position.set(0,4,6);boat.add(lamp);
+}
 function reset(){
+  $('ach').hidden=true;
   Object.assign(W,{x:0,z:0,p:0,t:35,pin:null});for(const e of flow.list)e.m.visible=false;
   D=stats(mode);
   if(world)scene.remove(world);world=new T.Group();scene.add(world);
@@ -490,17 +594,12 @@ function reset(){
   for(let i=0;i<7;i++){const a=i*.9,d=55+i*22;island(Math.sin(a)*d,Math.cos(a)*d,11,true)}
   for(let i=0;i<300&&isles.length<26;i++){const x=R()*440-220,z=R()*440-220,r=5+R()*7;
     if(Math.hypot(x,z)>30&&isles.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r+14))island(x,z,r)}
-  for(let i=0;i<45;i++){const o=mesh(new T.OctahedronGeometry(1.1),glow(0xffb347),0,1.5,0,world);mesh(cyl(.28,.36,.6,6),mat(0x6b4228),0,1.25,0,o);mesh(cyl(.82,.82,.18,4),mat(0x3a4048),0,0,0,o);place(o,i<4?30:210);oils.push(o)}
+  for(let i=0;i<45;i++){const o=makeOil();place(o,i<4?30:210);oils.push(o)}
   makeBeast();light(isles[0]);for(const q of isles)if(q.house&&!q.lit)crankSpot(q);
-  boat=new T.Group();world.add(boat);
-  const hull=mesh(cyl(1.6,1,5,6),mat(0x8a4f2d),0,.8,0,boat);hull.rotation.x=Math.PI/2;hull.scale.z=.6;
-  const bow=mesh(new T.ConeGeometry(1.6,2.5,6),mat(0x8a4f2d),0,.8,3.7,boat);bow.rotation.x=Math.PI/2;bow.scale.z=.6;
-  mesh(cyl(.15,.15,7),mat(0x4a2e1c),0,4,0,boat);
-  makeSail(boat);fitBoat(boat);
-  mesh(cyl(.08,.08,1.6),mat(0x4a2e1c),0,2,4,boat);mesh(new T.SphereGeometry(.35,8,8),glow(0xffd27a),0,3,4,boat);
-  const lamp=new T.PointLight(0xffb060,1.8,48);lamp.position.set(0,4,6);boat.add(lamp);
+  makeBoat();
   makeCracks();S={boost:0,x:0,z:35,h:Math.PI/2,v:0,oil:0,hp:D.hp,bump:0,lit:1,cool:0,hurt:0,time:0,blast:0};
   S.ring=mesh(new T.TorusGeometry(1,.04,6,48),glow(0xffd27a),0,1,0,world);S.ring.rotation.x=Math.PI/2;S.ring.visible=false;
+  finalQ=null;spawnNotes();
 }
 function place(o,range){do{o.position.x=(R()-.5)*range*2;o.position.z=(R()-.5)*range*2}while(isles.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r+3))}
 
@@ -545,17 +644,18 @@ function applyOpts(){$('map').style.display=opt.map?'':'none';rain.visible=!opt.
 Object.assign(opt,get('tide-opts'));addBest(get('tide-best'));showBest();
 for(const k in opt){const c=$('opt-'+k);c.checked=opt[k];c.onchange=()=>{opt[k]=c.checked;put('tide-opts',opt);applyOpts()}}
 const note=t=>$('note').textContent=t;
-$('export').onclick=()=>{const c=JSON.stringify({game:'lantern-tide',best,shop});$('save').value=c;$('save').select&&$('save').select();
+$('export').onclick=()=>{const c=JSON.stringify({game:'lantern-tide',best,shop,ach,lore:L});$('save').value=c;$('save').select&&$('save').select();
   note('Copy the code above to keep it.');
   try{navigator.clipboard.writeText(c).then(()=>note('Save code copied.'),()=>{})}catch(e){}};
 $('import').onclick=()=>{let d;try{d=JSON.parse($('save').value)}catch(e){}
   if(!d||d.game!=='lantern-tide'){note('That is not a Lantern Tide save code.');return}
-  addBest(d.best);put('tide-best',best);showBest();addShop(d.shop);saveShop();showShop();pick(mode);note('Save imported. Your best times, oil and upgrades were kept.')};
+  addBest(d.best);put('tide-best',best);showBest();addShop(d.shop);saveShop();showShop();pick(mode);mergeLore(d.lore);saveLore();showJournalButton();addAch(d.ach);saveAch();showAch();checkAch();note('Save imported. Your best times, oil, upgrades and achievements were kept.')};
 let armed=0;
-$('wipe').onclick=()=>{if(Date.now()>armed){armed=Date.now()+4000;note('Press Reset progress again to erase best times, oil and upgrades, and replay the tutorial.');return}
+$('wipe').onclick=()=>{if(Date.now()>armed){armed=Date.now()+4000;note('Press Reset progress again to erase best times, oil, upgrades, achievements and journal pages, and replay the tutorial.');return}
   armed=0;best={};shop.earned=0;shop.owned={};saveShop();showShop();pick(mode);learn=true;label();showBest();$('save').value='';
-  try{localStorage.removeItem('tide-best');localStorage.removeItem('tide-tutorial')}catch(e){}note('Progress reset.')};
-function end(won){zoomMap(false);if(won&&!sandbox&&!coop){addBest({[mode]:S.time});put('tide-best',best);showBest()}running=false;$('tut').style.display='none';$('msg').style.top='';$('over').style.display='flex';
+  L.found=[];L.played=0;saveLore();showJournalButton();for(const k in ach)delete ach[k];queue.length=0;showAch();
+  try{localStorage.removeItem('tide-best');localStorage.removeItem('tide-tutorial');localStorage.removeItem('tide-ach')}catch(e){}note('Progress reset.')};
+function end(won){fade('dip',true);zoomMap(false);searchBtn.style.display='none';if(open_!=='end')hide();if(!sandbox){L.played++;saveLore()}if(won&&!sandbox&&!coop){addBest({[mode]:S.time});put('tide-best',best);showBest()}running=false;$('tut').style.display='none';$('msg').style.top='';$('over').style.display='flex';
   $('story').textContent=won?`All seven beacons burn again. You did it in ${Math.floor(S.time/60)}m ${Math.floor(S.time%60)}s.`:crashQ?`Your hull broke apart on the rocks. You had ${S.lit} of 7 beacons lit.`:`Its jaws crushed your ship. You had ${S.lit} of 7 beacons lit.`;
   $('story').textContent+=` (${D.name})`;
   $('go').textContent='Sail again'}
@@ -580,11 +680,11 @@ function update(dt){
     if(d<q.r+2&&!S.dead){const into=-(Math.sin(S.h)*dx+Math.cos(S.h)*dz)/d,blown=-(px*dx+pz*dz)/d,slam=W.p===2&&W.pin!==q&&blown+S.v*into>7;W.pin=q;S.x=q.x+dx/d*(q.r+2);S.z=q.z+dz/d*(q.r+2);
       if(!q.lit&&(S.v>20&&into>.5||slam)&&S.bump<=0){S.hp--;S.bump=1.5;S.v=-8;showCracks();if(S.hp<=0){startCrash(q);return}crunch();say(`Your hull cracked. ${S.hp} more hits will sink you.`.replace('1 more hits','1 more hit'))}else S.v*=.96}
     else if(W.pin===q&&d>q.r+4)W.pin=null;
-    if(q.lit&&d<q.r+13)safe=true;
+    if(q.lit&&d<(q.r+13)*reach())safe=true;
     if(q.spot&&!guest){const c=q.spot.g.position,near=b=>!b.dead&&Math.hypot(b.x-c.x,b.z-c.z)<4.5,crew=q.lit?0:(near(S)?1:0)+(coop&&near(mate)?1:0),on=crew>0,was=q.crank;q.spot.g.visible=!q.lit;
       q.crank=on&&S.oil>=D.oil?q.crank+dt*crew:Math.max(0,q.crank-dt*2);q.spot.fill.scale.setScalar(Math.max(.01,Math.min(1,q.crank/3)));
       if(on&&S.oil>=D.oil){say(`Cranking the lantern. Hold for ${Math.max(1,Math.ceil(3-q.crank))}`);if(Math.floor(q.crank*3)>Math.floor(was*3))tone(140+q.crank*60,.08,.15,0,'square')}
-      if(on&&q.crank>=3){q.spot.g.visible=false;S.oil-=D.oil;light(q);S.lit++;[262,330,392,523].forEach((f,i)=>tone(f,2.2,.18,i*.12,'triangle'));S.hp=Math.min(D.hp,S.hp+1);showCracks();
+      if(on&&q.crank>=3&&!offerDark(q)){q.spot.g.visible=false;S.oil-=D.oil;light(q);S.lit++;[262,330,392,523].forEach((f,i)=>tone(f,2.2,.18,i*.12,'triangle'));S.hp=Math.min(D.hp,S.hp+1);showCracks();
         say(`Beacon lit, ${S.lit} of 7. Hull repaired.`);if(S.lit===7){startWin(q);return}}
       else if(on&&S.oil<D.oil&&msgT<=0)say(`This lighthouse needs ${D.oil} oil. You have ${S.oil}.`)}
     if(q.beam)q.beam.rotation.y+=dt}
@@ -602,10 +702,11 @@ function update(dt){
   if(Math.abs(diff)>.4&&S.time>(beast.turnAt||0)){ripple(p.x,p.z,1.2);beast.turnAt=S.time+.55}
   p.x+=Math.sin(beast.h)*sp*dt;p.z+=Math.cos(beast.h)*sp*dt;p.y=Math.sin(S.time*2)*1.2;
   if(p.y>0&&!beast.up)ripple(p.x,p.z,1.3);beast.up=p.y>0;
-  for(const q of isles)if(q.lit){const ex=p.x-q.x,ez=p.z-q.z,e=Math.hypot(ex,ez)||1,m=q.r+25;if(e<m){p.x=q.x+ex/e*m;p.z=q.z+ez/e*m}}
+  for(const q of isles)if(q.lit){const ex=p.x-q.x,ez=p.z-q.z,e=Math.hypot(ex,ez)||1,m=(q.r+25)*reach();if(e<m){p.x=q.x+ex/e*m;p.z=q.z+ez/e*m}}
   beast.rotation.y=beast.h;jaw.rotation.x=chase&&d<45?.35+Math.sin(S.time*8)*.25:.1;
   let lead=p;segs.forEach((g,i)=>{const s=g.position,ex=s.x-lead.x,ez=s.z-lead.z,e=Math.hypot(ex,ez)||1;s.x=lead.x+ex/e*4.3;s.z=lead.z+ez/e*4.3;g.rotation.y=Math.atan2(-ex,-ez);s.y=Math.sin(S.time*3-i*.6)*2-.5;if(i%4===3){if(s.y>0&&!g.up)ripple(s.x,s.z,1-i*.03);g.up=s.y>0}lead=s});
-  wake(dt);teach(dt);haunt(dt,safe);
+  wake(dt);teach(dt);haunt(dt,safe);loreTick();
+  if(finalQ&&finalQ.crank<3){finalQ=null;hide();if(coop)send({unask:1})}
   if(mine&&Math.hypot(S.x-p.x-Math.sin(beast.h)*8,S.z-p.z-Math.cos(beast.h)*8)<8&&S.hurt<=0){S.hp=0;startCut();return}
   const near=mine?Math.max(0,1-md/110):0;if(near>.3&&S.time>(S.roarAt||0)){roar();S.roarAt=S.time+14}$('dread').style.opacity=S.hurt>2||S.bump>1?1:near;
   beat-=dt;if(near>0&&beat<=0){beat=1.2-near*.85;thump(.2+near*.6)}
@@ -636,7 +737,89 @@ function drawMap(){mc.clearRect(0,0,130,130);
   dot(S.x,S.z,coop&&S.dead?'#7ad8ff':'#fff',3);
   // co-op partner: drawn last so nothing covers it, and pinned to the rim when out of range
   if(coop&&!S.dead&&!mate.dead){dot(mate.view.x,mate.view.z,'#fff',5.5,true);dot(mate.view.x,mate.view.z,'#1e90ff',4,true)}}
-reset();applyOpts();
+
+/*core*/
+const NOTES=[
+['Elias Crane, First Light','Homemade Apple','3rd of April. The new lamp takes the oil well. The Board says we are here for ships. No ship has passed in <s>nine</s> eleven years. I did not ask what we are here for. Martha, if you read this, I did not ask.'],
+['Widow Ansel, Second Light','Reenie Beanie','Something turned over under the rocks tonight. The cups walked off the shelf. I lit the second wick and it stopped. It does not care for the light. No, that is too gentle. It cannot bear it.'],
+['T. Okafor, Third Light','Nothing You Could Do','I laid the chart on the floor and joined our seven lamps with chalk. It is not a shipping lane. It is a ring. The soundings in the middle have no bottom.'],
+['Brother Lune, Fourth Light','La Belle Aurore','We call it the Maw because none of us will give it a kinder name. Seven flames make the bars. While they burn it may circle and starve, but it may not leave. God forgive me, it sings.'],
+['J. Harrow, Fifth Light','Shadows Into Light','Letter from Crane. All seven of us to agree, or none. I voted no. I want it written that I voted NO. He showed us what he found below the first tower and after that <s>I</s> the others changed their minds.'],
+['Nell Voss, Sixth Light','Cedarville Cursive','We snuff them Sunday, at the bell. All together, so it cannot favour one. I have sent the children inland. I will not write the reason here. Whoever lights these again will think they are being brave.'],
+['Elias Crane, last page','Dawning of a New Day','It is done. Six went out on the bell. Mine last. It looked at me and did not strike. If you have found our pages, you know what relighting does. You may light the seventh. <br><br>Or you may finish what we began.']];
+const L={found:[],played:0};
+function mergeLore(o){if(!o)return;if(Array.isArray(o.found))for(const i of o.found)if(Number.isInteger(i)&&i>=0&&i<7&&!L.found.includes(i))L.found.push(i);if(Number.isFinite(o.played))L.played=Math.max(L.played,Math.floor(o.played))}
+const saveLore=()=>{try{localStorage.setItem('tide-lore',JSON.stringify(L))}catch(e){}};
+try{mergeLore(JSON.parse(localStorage.getItem('tide-lore')))}catch(e){}
+function pickNotes(m,pal){if(m==='easy'||L.played<1||pal&&!(pal.played>0))return[];
+  const need=i=>(L.found.includes(i)?0:1)+(pal&&!(pal.found||[]).includes(i)?1:0);
+  return[0,1,2,3,4,5,6].filter(need).map(i=>[need(i)+Math.random(),i]).sort((a,b)=>b[0]-a[0]).slice(0,2).map(a=>a[1])}
+const hasAll=o=>!!o&&o.found.length===7;
+/*end*/
+let ruins=[],coopDeal=[],pal=null,open_=null,near_=null;
+const el=(tag,css,p=document.body)=>{const e=document.createElement(tag);e.style.cssText=css;p.appendChild(e);return e};
+const btnCss='font:16px Georgia,serif;padding:10px 18px;margin:6px;border-radius:8px;border:1px solid #ffd27a;background:#06141f;color:#ffd27a';
+const veil=el('div','display:none;position:fixed;inset:0;z-index:40;overflow:auto;background:#000d;text-align:center;padding:24px 14px;color:#ddd;font:16px Georgia,serif');
+function show(kind,html,buttons){open_=kind;veil.innerHTML=html;veil.style.display='block';veil.style.background=kind==='end'?'#000':'#000d';for(const[t,f]of buttons){const b=el('button',btnCss,veil);b.textContent=t;b.onclick=f}}
+function hide(){veil.style.display='none';if(open_==='note'||open_==='ask'){if(running&&!held)paused=false}open_=null}
+const page=i=>`<div style="max-width:420px;margin:8px auto;padding:22px;text-align:left;color:#2b2016;background:radial-gradient(circle at 82% 12%,#9c7c4a55,transparent 28%),#d9c9a3;transform:rotate(${(i%3-1)*1.2}deg);font:21px/1.55 '${NOTES[i][1]}',cursive">${NOTES[i][2]}<div style="text-align:right;margin-top:12px">${NOTES[i][0]}</div></div>`;
+const jb=el('button','grid-column:1/-1',document.querySelector('.list'));jb.textContent='Journal';
+const showJournalButton=()=>jb.style.display=L.found.length?'':'none';showJournalButton();
+jb.onclick=()=>show('journal',`<h2>Keepers’ journal</h2><p>${L.found.length} of 7 pages</p>`+NOTES.map((n,i)=>L.found.includes(i)?page(i):'<p style="opacity:.35">A torn-out page</p>').join(''),[['Close',hide]]);
+const searchBtn=el('button',btnCss+';display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:26%;z-index:20');searchBtn.textContent='Search';
+function search(){const r=near_;if(!r||!running||open_)return;if(r.id==null){say('Nothing but salt and rot.');return}
+  const i=r.id;r.id=null;r.paper.visible=false;take(i);if(coop){send({got:i});if(pal&&!pal.found.includes(i))pal.found.push(i)}
+  if(!coop)paused=true;show('note',page(i),[['Fold it away',hide]])}
+function take(i){if(!L.found.includes(i)){L.found.push(i);saveLore();showJournalButton()}}
+searchBtn.onclick=search;addEventListener('keydown',e=>{if(e.code==='KeyF'&&!e.repeat)search()});
+function prop(q,a,kind){const g=new T.Group(),d=q.r+1.2,w=mat(0x4a3726),dk=mat(0x2b231d);g.position.set(q.x+Math.sin(a)*d,.8,q.z+Math.cos(a)*d);g.rotation.y=a;world.add(g);
+  const box=(x,y,z,sx,sy,sz,m=w)=>mesh(new T.BoxGeometry(sx,sy,sz),m,x,y,z,g);
+  if(kind===0){box(0,1.2,-.8,3,2.4,2.4);box(.3,2.8,-.8,3.6,.3,3,dk).rotation.z=.25;box(.4,1,.45,.8,1.8,.1,dk)}
+  else if(kind===1){box(0,.4,0,2,1.2,4.5,dk).rotation.z=.5;box(.6,2,0,.25,3.5,.25).rotation.z=-.7}
+  else if(kind===2){box(0,.5,0,1.4,1.4,1.4);box(1.3,.2,.5,1,1,1,dk).rotation.set(.2,.6,.3)}
+  else for(let i=0;i<5;i++){box((i%2)*.2,.4,i*.9-.8,2.2,.15,.6).rotation.z=(i%3-1)*.12;box(i%2?1:-1,0,i*.9-.8,.25,1.6,.25,dk)}
+  return g}
+function spawnNotes(){const deal=coop?coopDeal.slice():pickNotes(mode);hide();
+  prop(isles[0],Math.PI,3);
+  const spots=isles.filter(q=>q.house).slice(1).map(q=>[R(),q]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]);
+  ruins=spots.map((q,n)=>{const a=Math.atan2(-q.x,-q.z)+1.2+R()*3.8,g=prop(q,a,R()*4|0),r={x:g.position.x,z:g.position.z,id:deal[n]??null};
+    r.paper=mesh(new T.BoxGeometry(.5,.06,.36),mat(0x8d8266),R()-.5,1.35,1.1,g);r.paper.visible=r.id!=null;return r})}
+function loreTick(){
+  near_=running&&!(coop&&S.dead)&&Math.abs(S.v)<7&&ruins.find(r=>Math.hypot(S.x-r.x,S.z-r.z)<7)||null;
+  searchBtn.style.display=near_&&!open_?'':'none';
+  for(const r of ruins)r.paper.visible=r.id!=null&&!sandbox}
+/* the choice at the last lamp */
+let finalQ=null;
+function offerDark(q){if(S.lit!==6||sandbox||q.chose||!hasAll(L)||coop&&!hasAll(pal))return false;
+  if(finalQ!==q){finalQ=q;ask();if(coop)send({ask:1});else paused=true}return true}
+function ask(){show('ask','<h2>The last lamp</h2><p>Your hand is on the crank.</p>',[['Light it',()=>choose('light')],['Leave it dark',()=>choose('dark')]])}
+function choose(c){if(coop&&guest){send({choose:c});hide();return}const q=finalQ;if(!q)return;hide();if(coop)send({unask:1});
+  if(c==='light')q.chose=1;else{finalQ=null;startDark(q)}}
+function startDark(q){const i=isles.filter(h=>h.house).indexOf(q);if(coop){if(!guest)send({dark:i});if(cut>=0){clearCut();restoreSim()}}
+  hide();q.dark=true;q.spot.g.visible=false;winQ=q;running=false;cut=0;searchBtn.style.display='none';
+  if(opt.skip){cut=-1;ending();return}beast.rotation.order='YXZ';document.body.classList.add('cine');thump(.8)}
+function darkScene(dt){const was=cut;cut+=dt;const q=winQ,at=v=>was<v&&cut>=v;
+  if(at(3)){for(const h of isles)if(h.house){h.lit=false;h.lamp.material.color.set(0x050506);if(h.beam)h.beam.visible=h.disc.visible=false}thump(1)}
+  if(at(5))roar();
+  if(cut<6){const a=cut*.12;cam.position.set(q.x+Math.sin(a)*60,24,q.z+Math.cos(a)*60);cam.lookAt(q.x,12,q.z);return}
+  const u=Math.min(1,(cut-6)/7),dodge=Math.max(0,Math.min(1,(cut-11.5)/1.2))*9;S.x=dodge;S.z=-75+108*u;S.h=0;boat.visible=true;if(coop&&ghost){ghost.visible=true;ghost.position.set(S.x+6,0,S.z-3)}
+  const dive=Math.max(0,cut-12.8),bz=S.z-(26-u*16)+dive*5,by=1-dive*dive*7+(cut>11.5&&!dive?3:0);
+  beast.position.set(0,by,bz);beast.rotation.set(Math.min(1.2,dive*.8),0,0);jaw.rotation.x=dive?.1:.4+Math.sin(cut*8)*.3;
+  segs.forEach((g,i)=>{g.position.set(Math.sin(cut*3-i*.6),by+Math.min(dive,i*.3)*5,bz-(i+1)*4);g.rotation.set(0,0,0)});
+  cam.position.set(S.x+22,11,S.z+20);cam.lookAt(S.x-2,3,S.z-8);
+  if(at(12.8)){splash();ripple(0,bz,4)}
+  $('fade').style.opacity=Math.max(0,Math.min(1,(cut-14.2)/1.6));
+  if(at(16.2))ending()}
+function ending(){document.body.classList.remove('cine');$('fade').style.opacity=0;winQ=Object.assign(winQ,{dark:false});
+  end(true);fade('');$('story').textContent='Seven lamps are dark. The Maw is free.';
+  show('end','<h1 style="margin-top:22vh;color:#8aa">The Dark Tide</h1><p>You reached the dock. Behind you, the water closed without a sound.</p><p>The keepers chose this. Now so have you.</p>',[['Return to harbour',hide]])}
+function loreMsg(m){
+  if(m.got!==undefined){take(m.got);if(pal&&!pal.found.includes(m.got))pal.found.push(m.got);for(const r of ruins)if(r.id===m.got){r.id=null;r.paper.visible=false}say('Your partner found a page. It is in your journal.');return true}
+  if(m.ask){ask();return true}if(m.unask){hide();return true}
+  if(m.choose){choose(m.choose);return true}
+  if(m.dark!==undefined){startDark(isles.filter(q=>q.house)[m.dark]);return true}return false}
+try{makeIcons()}catch(e){console.warn('icons',e);ren.setRenderTarget(null)}
+reset();applyOpts();addAch(get('tide-ach'));showAch();checkAch();
 const clock=new T.Clock();let t=0;
 ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop)dt=0;t+=dt;
   if(running&&(!paused||coop))update(dt);else $('dread').style.opacity=0;
@@ -696,10 +879,10 @@ function relay(code,host,up){
   client.on('connect',()=>client.subscribe(inbox,{qos:1},err=>{if(err){status('The relay refused the room. Try again.');return}if(peer===mine)up()}));
   client.on('message',(t,data)=>{if(peer!==mine)return;let m;try{m=JSON.parse(data)}catch(e){return}heard=Date.now();
     if(m.bye){if(conn)lost();return}
-    if(m.hello){if(!host)return;if(!conn){conn=link;const start={start:1,seed:Math.random()*1e9|0,mode};link.start=start;send(start);begin(start,false)}else if(conn.start&&m.hello===1)send(conn.start);return}
+    if(m.hello){if(!host)return;if(!conn){conn=link;const start={start:1,seed:Math.random()*1e9|0,mode,lore:pickNotes(mode,m.lore||{}),have:L};pal={found:[...(m.lore&&m.lore.found||[])]};link.start=start;send(start);begin(start,false)}else if(conn.start&&m.hello===1)send(conn.start);return}
     if(m.start){if(!conn){conn=link;begin(m,true)}return}
     receive(m)});
-  timer=setInterval(()=>{if(peer!==mine){clearInterval(timer);return}if(!host&&!conn&&client.connected)link.send({hello:1});
+  timer=setInterval(()=>{if(peer!==mine){clearInterval(timer);return}if(!host&&!conn&&client.connected)link.send({hello:1,lore:L});
     if(conn&&Date.now()-heard>30000)lost()},1000)}
 function lost(){if(coop&&winQ&&cut>=0){conn=null;return}conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
   if(S.dead){finish(false);return}leave();W.t=10;if(ghost)ghost.visible=false;say('Partner lost. You sail on alone.')}
@@ -709,7 +892,7 @@ $('joinbtn').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(cod
   status('Connecting to the relay…');relay(code,false,()=>status('Looking for room '+code+'… If nothing happens, check the code.'))};
 function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
-  R=seeded(m.seed);reset();R=Math.random;
+  coopDeal=m.lore||[];if(isGuest)pal={found:[...(m.have&&m.have.found||[])]};R=seeded(m.seed);reset();R=Math.random;
   D=Object.assign({},MODES[mode],{boat:1});D.speed*=1.15;D.ramp*=1.15;D.oil+=2;S.hp=D.hp;S.dead=false;S.x=isGuest?6:-6;
   mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true,dying:false,ts:0,at:performance.now(),vx:0,vz:0,vh:0};
   mate.view={x:mate.x,z:mate.z,h:mate.h};saveSim();
@@ -718,13 +901,14 @@ function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
   // stands in for your own bow lamp while you spectate, since your hidden boat no longer lights the water
   ghost.userData.lamp=new T.PointLight(0xffb060,0,48);ghost.userData.lamp.position.set(0,4,6);ghost.add(ghost.userData.lamp);
   tut=-1;$('tut').style.display='none';$('msg').style.top='';paused=held=false;box.hidden=true;$('over').style.display=$('paused').style.display='none';
-  running=true;say(`Co-op: the serpent is faster and beacons need ${D.oil} oil.`)}
+  running=true;fade('in');say(`Co-op: the serpent is faster and beacons need ${D.oil} oil.`)}
 const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe,S.dead&&cut>=0,performance.now()/1000];
 function snapshot(){const h=isles.filter(q=>q.house);return{me:boatState(),b:[beast.position.x,beast.position.z,beast.h,beast.stun],
   o:oils.map(o=>[o.position.x,o.position.z]),c:h.map(q=>[q.lit,q.crank||0]),oil:S.oil,lit:S.lit,w:[W.p,W.a],t:S.time}}
 function receive(m){
   if(m.start){begin(m,true);return}
   if(!coop)return;
+  if(loreMsg(m))return;
   if(m.burn){S.oil=Math.max(0,S.oil-1);return}
   if(m.end!==undefined){if(!(m.end&&winQ))finish(m.end);return}
   if(m.win!==undefined){const q=isles.filter(q=>q.house)[m.win];if(!q.lit)light(q);S.lit=7;startWin(q);return}
@@ -768,4 +952,31 @@ function coopTarget(me){const p=beast.position,far=b=>Math.hypot(b.x-p.x,b.z-p.z
 $('mainbtn').addEventListener('click',leave);
 const solo=$('go').onclick;$('go').onclick=()=>{leave();boat&&(boat.visible=true);solo();boat.visible=true};
 const sandGo=$('sandbtn').onclick;$('sandbtn').onclick=()=>{leave();sandGo();boat.visible=true};
-</script></body></html>
+</script><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap">
+<style>
+#over{gap:14px;padding:calc(34px + env(safe-area-inset-top,0px)) 20px calc(120px + env(safe-area-inset-bottom,0px));font-family:'IM Fell English',Georgia,serif;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 150' preserveAspectRatio='xMidYMax slice'%3E%3Cpath fill='%2306121c' d='M290 128l12-8 8-70h20l8 70 20 10v20h-80z'/%3E%3Cpath fill='%23ffd27a' d='M312 34h16v14h-16z'/%3E%3Cpath fill='%2306121c' d='M308 34l12-12 12 12zM308 48h24v4h-24z'/%3E%3Cpath fill='%230b2030' d='M0 118q25-10 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0v32H0z'/%3E%3Cpath fill='%23040c13' d='M0 134q25-10 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0v16H0z'/%3E%3C/svg%3E") bottom/100% 180px no-repeat,
+ radial-gradient(circle at 84% 9%,#f3ead0 0 18px,#f3ead022 20px,#0000 70px),linear-gradient(#030a12,#0a2132 62%,#24485f)}
+#over h1{font-family:'IM Fell English',Georgia,serif;letter-spacing:.02em;text-shadow:0 2px 0 #000,0 0 34px #ffd27a88}
+#over h1::after{content:"";display:block;width:120px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,#0000,#ffd27a,#0000)}
+#over #story{font-style:italic;font-size:17px;max-width:21em;color:#cfe0ea}
+#over button{font-family:inherit;transition:transform .12s,filter .2s}#over button:active{transform:scale(.97)}#over button:hover{filter:brightness(1.2)}
+#over button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#over #go{min-width:260px;border-radius:8px;box-shadow:0 0 30px #ffd27a55,inset 0 -3px 0 #0003}
+#modes{padding:4px;border-radius:40px;background:#02090fcc}#modes button{border-color:transparent}
+#over .list button,#over #shopbtn{background:#071a28e6;border-color:#ffd27a40;border-radius:6px}
+#trans{position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none}
+#trans.dip{animation:dip 1.4s ease forwards;pointer-events:auto}#trans.in{animation:fromblack 1s ease forwards}
+#over.arrive{animation:arrive .65s step-end}
+@keyframes dip{0%{opacity:0}42%,52%{opacity:1}100%{opacity:0}}@keyframes fromblack{from{opacity:1}to{opacity:0}}@keyframes arrive{from{visibility:hidden}to{visibility:visible}}
+</style>
+<div id="trans"></div>
+<script>
+function fade(cls,menu){const t=$('trans'),o=$('over');t.className='';o.classList.remove('arrive');void t.offsetWidth;t.className=cls;if(menu)o.classList.add('arrive')}
+$('trans').addEventListener('animationend',()=>$('trans').className='');
+let loading=false;
+for(const id of['go','sandbtn']){const start=$(id).onclick;$(id).onclick=()=>{if(loading)return;loading=true;
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();fade('dip');setTimeout(()=>{loading=false;start()},620)}}
+$('mainbtn').addEventListener('click',()=>fade('dip',true));
+</script>
+</body></html>
