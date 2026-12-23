@@ -100,7 +100,7 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <div id="modes"><button data-mode="easy">Easy</button><button data-mode="normal">Normal</button><button data-mode="nightmare">Nightmare</button></div>
 <p id="rules"></p>
 <div class="list"><button id="shopbtn">Upgrades</button><button id="sand2">Sandbox</button><button id="set2">Settings</button><button id="howbtn" aria-expanded="false">How to play</button></div>
-<div id="how" hidden><p>Gather oil, then hold inside a dark lighthouse's gold circle to relight it. Steer with the stick or WASD / arrow keys. Flare with the button or Space. Boost (or Shift) burns 1 oil. Drag (or Q and E) to look around, and double-tap to face forward.</p><button id="learn"></button></div>
+<div id="how" hidden><p>Gather oil, then sail into a dark lighthouse's gold circle to relight it. Your boat holds itself in place while you crank; pull back or boost to leave early. Steer with the stick or WASD / arrow keys. Flare with the button or Space. Boost (or Shift) burns 1 oil. Drag (or Q and E) to look around, and double-tap to face forward.</p><button id="learn"></button></div>
 <p id="best"></p></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -349,7 +349,7 @@ function teach(dt){if(tut<0)return;tutT+=dt;tutDist+=Math.hypot(S.x-tutX,S.z-tut
     `${touch?'Push the stick':'Use WASD or the arrow keys'} to sail. The serpent sleeps until you light your first beacon.`,
     `${touch?'Drag the screen':'Drag, or press Q and E,'} to look around. Double-tap to face forward.`,
     `Collect glowing oil: the orange dots on your map. You have ${S.oil} of ${D.oil}.`,
-    'Follow the green pointer to a dark lighthouse, then hold inside its gold circle for 3 seconds. Ease off: ramming rocks at speed cracks your hull.',
+    'Follow the green pointer to a dark lighthouse, then sail into its gold circle. Your boat will hold itself there while you crank. Ease off: ramming rocks at speed cracks your hull.',
     `The serpent is awake! Lit beacons keep it out. ${touch?'Tap Flare':'Press Space'} to scare it away.`,
     `${touch?'Boost':'Shift'} burns 1 oil for speed. Relight all the beacons to win. Good luck.`][tut];
   if($('tuttext').textContent!==text)$('tuttext').textContent=text}
@@ -572,6 +572,9 @@ function update(dt){
   const px=W.x,pz=W.z+tide(S.x,S.time);
   S.x+=(Math.sin(S.h)*S.v+px)*dt;S.z+=(Math.cos(S.h)*S.v+pz)*dt;
   S.x=Math.max(-240,Math.min(240,S.x));S.z=Math.max(-240,Math.min(240,S.z));
+  // auto-dock: near a crank circle with enough oil, the boat settles on its centre; pull back or boost to leave
+  if(!S.dead&&S.oil>=D.oil&&S.boost<=0&&gas>-.3)for(const q of isles){if(!q.spot||q.lit)continue;const c=q.spot.g.position;
+    if(Math.hypot(S.x-c.x,S.z-c.z)<6.5){const k=Math.min(1,dt*5);S.x-=px*dt;S.z-=pz*dt;S.x+=(c.x-S.x)*k;S.z+=(c.z-S.z)*k;S.v=0;break}}
   let safe=false;
   for(const q of isles){const dx=S.x-q.x,dz=S.z-q.z,d=Math.hypot(dx,dz)||1;
     if(d<q.r+2&&!S.dead){const into=-(Math.sin(S.h)*dx+Math.cos(S.h)*dz)/d,blown=-(px*dx+pz*dz)/d,slam=W.p===2&&W.pin!==q&&blown+S.v*into>7;W.pin=q;S.x=q.x+dx/d*(q.r+2);S.z=q.z+dz/d*(q.r+2);
@@ -630,7 +633,9 @@ function drawMap(){mc.clearRect(0,0,130,130);
       mc.globalAlpha=1-u;mc.beginPath();mc.arc(a,b,5+u*9,0,7);mc.stroke();mc.globalAlpha=1;
       mc.beginPath();mc.arc(a,b,5,0,7);mc.fill();
       mc.save();mc.translate(65,65);mc.rotate(g);mc.beginPath();mc.moveTo(17,0);mc.lineTo(8,-5);mc.lineTo(8,5);mc.fill();mc.restore()}}
-  dot(S.x,S.z,'#fff',3)}
+  dot(S.x,S.z,coop&&S.dead?'#7ad8ff':'#fff',3);
+  // co-op partner: drawn last so nothing covers it, and pinned to the rim when out of range
+  if(coop&&!S.dead&&!mate.dead){dot(mate.x,mate.z,'#fff',5.5,true);dot(mate.x,mate.z,'#1e90ff',4,true)}}
 reset();applyOpts();
 const clock=new T.Clock();let t=0;
 ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop)dt=0;t+=dt;
@@ -704,6 +709,8 @@ function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
   mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true};
   ghost=boat.clone();const lights=[];ghost.traverse(o=>{if(o.isLight)lights.push(o)});lights.forEach(o=>o.parent.remove(o));
   const tag=new T.Mesh(new T.OctahedronGeometry(.8),new T.MeshBasicMaterial({color:0x7ad8ff,fog:false}));tag.position.y=13;ghost.add(tag);world.add(ghost);
+  // stands in for your own bow lamp while you spectate, since your hidden boat no longer lights the water
+  ghost.userData.lamp=new T.PointLight(0xffb060,0,48);ghost.userData.lamp.position.set(0,4,6);ghost.add(ghost.userData.lamp);
   tut=-1;$('tut').style.display='none';$('msg').style.top='';paused=held=false;box.hidden=true;$('over').style.display=$('paused').style.display='none';
   running=true;say(`Co-op: the serpent is faster and beacons need ${D.oil} oil.`)}
 const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe];
@@ -736,7 +743,7 @@ update=dt=>{
   if(guest){W.t=99;if(mate.beast){const[x,z,h]=mate.beast,p=beast.position;p.x+=(x-p.x)*.3;p.z+=(z-p.z)*.3;beast.h=h}}
   base.update(dt);if(!coop)return;
   if(S.dead){spectate();$('stats').innerHTML=`Spectating<br>Oil ${S.oil}<br>Beacons ${S.lit} / 7`}
-  ghost.visible=!mate.dead&&!S.dead;ghost.position.set(mate.x,wave(mate.x,mate.z,S.time)*.7,mate.z);ghost.rotation.y=mate.h;
+  ghost.visible=!mate.dead;ghost.userData.lamp.intensity=S.dead?1.8:0;ghost.position.set(mate.x,wave(mate.x,mate.z,S.time)*.7,mate.z);ghost.rotation.y=mate.h;
   if(!guest&&S.dead&&mate.dead){finish(false);return}
   if(performance.now()-sentAt>66){sentAt=performance.now();send(guest?{me:boatState()}:snapshot())}};
 function coopTarget(me){const p=beast.position,far=b=>Math.hypot(b.x-p.x,b.z-p.z);
