@@ -658,33 +658,45 @@ ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop
   if(running&&R()<dt/(W.p===2?4:9)){flash=.4;thunder()}flash=Math.max(0,flash-dt);hemi.intensity=.6+(flash>.3||flash>.05&&flash<.15?2.5:0);
   reveal();glints(va);$('gear').style.display=$('over').style.display==='none'?'':'none';$('pause').style.display=running?'flex':'none';drawMap();ren.render(scene,cam)});
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.8/dist/mqtt.min.js"></script>
 <script>
 // two-player co-op: phones connect directly; the host runs the shared world, each phone runs its own boat
 const PRE='lanterntide-co-';let peer,conn,mate,ghost,sentAt=0;
 const base={update,startCrash,startCut,startWin,flare,end};
 const send=m=>{if(conn&&conn.open)conn.send(m)};
 const box=document.createElement('div');box.id='coopbox';box.hidden=true;
-box.innerHTML='<button id="hostbtn">Host a room</button><div><input id="code" maxlength="4" placeholder="Code" aria-label="Room code"><button id="joinbtn">Join</button></div><p id="cstat">Keep the game open on both phones while you play.</p>';
+box.innerHTML='<button id="hostbtn">Host a room</button><div><input id="code" maxlength="4" placeholder="Code" aria-label="Room code"><button id="joinbtn">Join</button></div><p id="cstat">Relay version. Keep the game open on both phones.</p>';
 $('how').before(box);
 const open=document.createElement('button');open.textContent='Co-op (2 players)';open.style.gridColumn='1/-1';document.querySelector('.list').prepend(open);
 open.onclick=()=>box.hidden=!box.hidden;
 $('code').addEventListener('keydown',e=>e.stopPropagation());
 const status=t=>$('cstat').textContent=t;
 function leave(){coop=guest=false;const p=peer;peer=conn=null;if(p)p.destroy()}
-function setup(){leave();if(!window.Peer){status('Could not load the connection library. Check your internet.');return false}
+function setup(){leave();if(!window.mqtt){status('Could not load the connection library. Check your internet.');return false}
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();ambience();return true}
-function wire(c,ready){conn=c;c.on('open',ready);c.on('data',receive);
-  c.on('close',()=>{if(conn!==c)return;conn=null;status('Your partner disconnected.');if(!coop||!running)return;
-    if(S.dead){finish(false);return}coop=guest=false;W.t=10;if(ghost)ghost.visible=false;say('Partner lost. You sail on alone.')})}
+// both phones talk through a public relay, so they never need to reach each other directly
+function relay(code,host,up){
+  const root='lanterntide-co/'+code+'/',out=root+(host?'guest':'host'),inbox=root+(host?'host':'guest');
+  const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{connectTimeout:10000,will:{topic:out,payload:'{"bye":1}',qos:1,retain:false}});
+  let heard=0,timer;
+  const link={open:true,send:m=>client.publish(out,JSON.stringify(m),{qos:m.me?0:1})};
+  peer={destroy(){clearInterval(timer);if(client.connected)client.publish(out,'{"bye":1}',{qos:1});client.end()}};
+  const mine=peer;
+  client.on('error',()=>{if(peer===mine&&!coop)status('Could not reach the relay. Check your internet.')});
+  client.on('connect',()=>client.subscribe(inbox,{qos:1},err=>{if(err){status('The relay refused the room. Try again.');return}if(peer===mine)up()}));
+  client.on('message',(t,data)=>{if(peer!==mine)return;let m;try{m=JSON.parse(data)}catch(e){return}heard=Date.now();
+    if(m.bye){if(conn)lost();return}
+    if(m.hello){if(!host)return;if(!conn){conn=link;const start={start:1,seed:Math.random()*1e9|0,mode};link.start=start;send(start);begin(start,false)}else if(conn.start&&m.hello===1)send(conn.start);return}
+    if(m.start){if(!conn){conn=link;begin(m,true)}return}
+    receive(m)});
+  timer=setInterval(()=>{if(peer!==mine){clearInterval(timer);return}if(!host&&!conn&&client.connected)link.send({hello:1});
+    if(conn&&Date.now()-heard>30000)lost()},1000)}
+function lost(){conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
+  if(S.dead){finish(false);return}leave();W.t=10;if(ghost)ghost.visible=false;say('Partner lost. You sail on alone.')}
 $('hostbtn').onclick=()=>{if(!setup())return;const code=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random()*23|0]).join('');
-  status('Opening a room…');peer=new Peer(PRE+code);
-  peer.on('open',()=>status(`Room code: ${code}. Waiting for your partner…`));
-  peer.on('error',()=>status('Could not open a room. Try again.'));
-  peer.on('connection',c=>{if(conn){c.close();return}wire(c,()=>{const m={start:1,seed:Math.random()*1e9|0,mode};send(m);begin(m,false)})})};
+  status('Opening a room…');relay(code,true,()=>status(`Room code: ${code}. Waiting for your partner…`))};
 $('joinbtn').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(code.length!==4){status('Enter the 4-letter code.');return}if(!setup())return;
-  status('Joining…');peer=new Peer();peer.on('error',()=>status('Could not connect. Check the code, or try both phones on the same Wi-Fi.'));
-  peer.on('open',()=>wire(peer.connect(PRE+code,{reliable:true}),()=>status('Connected!')))};
+  status('Connecting to the relay…');relay(code,false,()=>status('Looking for room '+code+'… If nothing happens, check the code.'))};
 function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
   R=seeded(m.seed);reset();R=Math.random;
