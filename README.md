@@ -25,3 +25,6 @@ Double-tap to face forward again.
 
 ## License
 MIT
+holy vibe coding le boi I just want to download it as an app
+claudes plan, claudes plan I can't code she on my own
+hey your not Claude "I'm gorilla tag"
