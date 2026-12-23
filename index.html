@@ -144,10 +144,10 @@ const MODES={
 let mode='normal',D=MODES.normal;
 // upgrades, bought with the oil collected over all voyages
 const SHOP={
-  sail:{name:'Reinforced sail',cost:30,text:'Ship is 10% faster.'},
-  keel:{name:'Iron keel',cost:60,text:'+1 hull.'},
-  flare:{name:'Bright flare',cost:90,text:'Flare scares 3s longer and recharges 5s sooner.'},
-  light:{name:'Brighter light',cost:45,text:'Lighthouse light reaches 10% farther and your lantern is 15% brighter.'}};
+  sail:{name:'Reinforced sail',cost:23,text:'Ship is 10% faster.'},
+  keel:{name:'Iron keel',cost:45,text:'+1 hull.'},
+  flare:{name:'Bright flare',cost:68,text:'Flare scares 3s longer and recharges 5s sooner.'},
+  light:{name:'Brighter light',cost:34,text:'Lighthouse light reaches 10% farther and your lantern is 15% brighter.'}};
 const shop={earned:0,owned:{}};
 function addShop(o){if(!o)return;if(Number.isFinite(o.earned))shop.earned=Math.max(shop.earned,Math.floor(o.earned));
   for(const k in SHOP)if(o.owned&&o.owned[k]===true)shop.owned[k]=true;shop.earned=Math.max(shop.earned,spent())}
