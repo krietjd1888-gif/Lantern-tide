@@ -1,6 +1,6 @@
 # Lantern Tide
 
-A 3D open-sea horror game in a single HTML file. Gather oil and relight the dark lighthouses while a sea serpent hunts you.holy vibecode Le boiii Claudes plan claudes paln I cant code she on my own 
+A 3D open-sea horror game in a single HTML file. Gather oil and relight the dark lighthouses while a sea serpent hunts you.holy vibecode Le boiii Claudes plan claudes paln I cant code she on my own. co-op not working correctly rn because I need to make character models for your teammate.
 
 ## Play
 Open `index.html` in a modern browser. An internet connection is needed to load three.js from cdnjs.
