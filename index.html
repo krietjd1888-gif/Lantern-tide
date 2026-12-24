@@ -89,6 +89,8 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <div id="toast" role="status"><img id="toastimg" alt=""><div><small>Achievement unlocked</small><b id="toastname"></b></div><span aria-hidden="true">★</span></div>
 <div id="menu"><div id="sliders" style="display:grid;gap:14px"></div><div id="opts">
 <label class="row">First person<input type="checkbox" id="opt-fp"></label>
+<label class="row">Head bob<input type="checkbox" id="opt-bob"></label>
+<label class="row">First person FOV <span id="fovn"></span><input type="range" id="fov" min="60" max="100" step="1"></label>
 <label class="row">Minimap<input type="checkbox" id="opt-map"></label>
 <div id="gfx" style="display:grid;gap:10px"></div>
 <label class="row">No screen shake<input type="checkbox" id="opt-still"></label>
@@ -115,7 +117,7 @@ h1{font-size:2.6rem;font-weight:normal;color:var(--lamp);margin:0}
 <div id="modes"><button data-mode="easy">Easy</button><button data-mode="normal">Normal</button><button data-mode="nightmare">Nightmare</button><button data-mode="endless">Endless</button><button id="specialbtn">Special</button></div>
 <p id="rules"></p>
 <div class="list"><button id="achbtn" style="grid-column:1/-1">Achievements</button><button id="shopbtn">Upgrades</button><button id="sand2">Sandbox</button><button id="set2">Settings</button><button id="howbtn" aria-expanded="false">How to play</button></div>
-<div id="how" hidden><p>Gather oil, then sail into a dark lighthouse's gold circle to relight it. Your boat holds itself in place while you crank; pull back or boost to leave early. Steer with the stick or WASD / arrow keys. Flare with the button or Space. Boost (or Shift) burns 1 oil. Drag (or Q and E) to look around, and double-tap to face forward.</p><button id="learn"></button></div>
+<div id="how" hidden><p>Carry one oil barrel, then sail into a dark lighthouse's gold circle to relight it. Your boat holds itself in place while you crank; pull back or boost to leave early. Steer with the stick or WASD / arrow keys. Flare with the button or Space. Each boost (or Shift) or flare burns half a fuel can. Drag (or Q and E) to look around, and double-tap to face forward.</p><button id="learn"></button></div>
 <p id="best"></p></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -135,16 +137,16 @@ const seg=n=>n>8?Math.max(8,Math.round(n*[.45,.7,1][gfx.model])):n;
 const Q={SphereGeometry:class extends T.SphereGeometry{constructor(r,w,h,...a){super(r,seg(w),seg(h),...a)}},
   ConeGeometry:class extends T.ConeGeometry{constructor(r,h,n,...a){super(r,h,seg(n),...a)}},
   CylinderGeometry:class extends T.CylinderGeometry{constructor(a,b,h,n,...c){super(a,b,h,seg(n),...c)}}};
-let ranked=true,builtModel=0,zoom=1,opt={fp:false,map:true,still:false,skip:false},cut=-1,debris=[],flash=0,yaw=0,high=10;
+let ranked=true,builtModel=0,zoom=1,opt={fp:false,map:true,still:false,skip:false,bob:true},cut=-1,debris=[],flash=0,yaw=0,high=10;
 // difficulty presets: flare, hull and oil, serpent speed/turning (plus growth per relit beacon)
 const MODES={
-  easy:{name:'Easy',stun:28,cool:32,hp:6,oil:2,speed:12,ramp:1,turn:1.5,turnRamp:.08,prowl:4},
-  normal:{name:'Normal',stun:20,cool:45,hp:4,oil:3,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
-  nightmare:{name:'Nightmare',stun:13,cool:60,hp:3,oil:4,speed:16.5,ramp:1.3,turn:2.1,turnRamp:.14,prowl:1},
-  endless:{name:'Endless',stun:20,cool:45,hp:4,oil:3,speed:15,ramp:0,turn:1.8,turnRamp:0,prowl:2},
-  predawn:{name:'Before dawn',special:true,dawn:true,stun:20,cool:45,hp:4,oil:3,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
-  blackout:{name:'Blackout',special:true,black:true,stun:20,cool:45,hp:4,oil:3,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
-  wraith:{name:'Wraith night',special:true,wraith:true,stun:20,cool:10,hp:4,oil:3,speed:15,ramp:1,turn:1.8,turnRamp:.08,prowl:9}};
+  easy:{name:'Easy',stun:28,cool:32,hp:6,oil:1,speed:12,ramp:1,turn:1.5,turnRamp:.08,prowl:4},
+  normal:{name:'Normal',stun:20,cool:45,hp:4,oil:1,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
+  nightmare:{name:'Nightmare',stun:13,cool:60,hp:3,oil:1,speed:16.5,ramp:1.3,turn:2.1,turnRamp:.14,prowl:1},
+  endless:{name:'Endless',stun:20,cool:45,hp:4,oil:1,speed:15,ramp:0,turn:1.8,turnRamp:0,prowl:2},
+  predawn:{name:'Before dawn',special:true,dawn:true,stun:20,cool:45,hp:4,oil:1,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
+  blackout:{name:'Blackout',special:true,black:true,stun:20,cool:45,hp:4,oil:1,speed:15,ramp:1.5,turn:1.8,turnRamp:.12,prowl:2},
+  wraith:{name:'Wraith night',special:true,wraith:true,stun:20,cool:10,hp:4,oil:1,speed:15,ramp:1,turn:1.8,turnRamp:.08,prowl:9}};
 // endless: an unbounded map built in square chunks; the serpent steps up each minute until minute 10
 let endless=false,lvl=0,calm,chunks,litKeys,eseed,bestE={t:0,n:0};
 // lifetime stats (sandbox play is not counted)
@@ -158,26 +160,29 @@ let wrecks=[];
 const CH=100,cell=v=>Math.floor((v+CH/2)/CH);
 function loadChunk(i,j){const key=i+','+j;chunks.add(key);
   const r=rng(eseed^Math.imul(i,73856093)^Math.imul(j,19349663)),ox=i*CH-CH/2,oz=j*CH-CH/2,first=isles.length;
-  const add=(x,z,size,house)=>{island(x,z,size,house,r()*1e9|0);const q=isles[isles.length-1];q.key=key;
+  const add=(x,z,size,house)=>{if((window.xSites||[]).some(w=>Math.hypot(w[2]-x,w[3]-z)<w[4]+size+14))return;island(x,z,size,house,r()*1e9|0);const q=isles[isles.length-1];q.key=key;
     if(house){if(litKeys.has(key))light(q);else crankSpot(q)}};
   if(i===0&&j===1){litKeys.add(key);add(0,55,11,true)}else if((i||j)&&r()<.45)add(ox+30+r()*40,oz+30+r()*40,11,true);
   for(let n=0;n<4;n++){const size=5+r()*6,x=ox+size+7+r()*(CH-2*size-14),z=oz+size+7+r()*(CH-2*size-14);
     if((i||j)&&isles.slice(first).every(q=>Math.hypot(q.x-x,q.z-z)>q.r+size+(q.house?22:14))&&isles.length-first<2)add(x,z,size,false)}
   chunkWreck(i,j,first)}
-function stream(all){const ci=cell(S.x),cj=cell(S.z);
-  wrecks=wrecks.filter(w=>{const[i,j]=w.key.split(',').map(Number);if(Math.max(Math.abs(i-ci),Math.abs(j-cj))<=3)return true;
+// the boats the world has to exist around: yours, plus a living co-op partner's
+const sailors=()=>coop&&mate&&!mate.dead?[S,mate]:[S];
+function stream(all){const at=sailors().map(b=>[cell(b.x),cell(b.z)]),near=(i,j)=>at.some(([a,b])=>Math.max(Math.abs(i-a),Math.abs(j-b))<=3);
+  wrecks=wrecks.filter(w=>{const[i,j]=w.key.split(',').map(Number);if(near(i,j))return true;
     world.remove(w.g);w.g.traverse(m=>{if(m.isMesh)m.geometry.dispose()});return false});
-  isles=isles.filter(q=>{const[i,j]=q.key.split(',').map(Number);if(Math.max(Math.abs(i-ci),Math.abs(j-cj))<=3)return true;
+  isles=isles.filter(q=>{if(q.site)return true;const[i,j]=q.key.split(',').map(Number);if(near(i,j))return true;
     for(const o of[...q.parts,q.disc,q.beam,q.spot&&q.spot.g,q.halo])if(o){world.remove(o);o.traverse(m=>{if(m.isMesh)m.geometry.dispose()})}
     chunks.delete(q.key);return false});
-  for(const key of chunks){const[i,j]=key.split(',').map(Number);if(Math.max(Math.abs(i-ci),Math.abs(j-cj))>3)chunks.delete(key)}
-  for(let d=0;d<3;d++)for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++)if(!chunks.has((ci+i)+','+(cj+j))){loadChunk(ci+i,cj+j);if(!all)return}}
+  for(const key of chunks){const[i,j]=key.split(',').map(Number);if(!near(i,j))chunks.delete(key)}
+  for(const[ci,cj]of at)for(let d=0;d<3;d++)for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++)if(!chunks.has((ci+i)+','+(cj+j))){loadChunk(ci+i,cj+j);if(!all)return}}
 function surge(){const m=Math.min(10,Math.floor(S.time/60)),k=m/10;
   if(m>lvl){say(m===10?'The Maw is at its full fury.':'The Maw grows stronger.');roar()}
   lvl=m;if(S.time>=600&&!sandbox)unlock('survival');D.turn=calm.turn+(3-calm.turn)*k;D.stun=calm.stun+(10-calm.stun)*k;
   // it can never be left behind for good
-  const p=beast.position;if(Math.hypot(p.x-S.x,p.z-S.z)>240){p.x=S.x-Math.sin(S.h)*170;p.z=S.z-Math.cos(S.h)*170;beast.h=S.h}
-  for(const o of oils)if(Math.hypot(o.position.x-S.x,o.position.z-S.z)>240)place(o,210)}
+  const p=beast.position;const far=o=>sailors().every(b=>Math.hypot(o.x-b.x,o.z-b.z)>240);
+  if(!guest&&far(p)){p.x=S.x-Math.sin(S.h)*170;p.z=S.z-Math.cos(S.h)*170;beast.h=S.h}
+  if(!guest)for(const o of[...oils,...cans])if(o.position.x<5000&&(far(o.position)||o.userData.barrel&&!isles.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r)))place(o,210)}
 let mode='normal',D=MODES.normal;
 // upgrades, bought with the oil collected over all voyages
 const SHOP={
@@ -209,7 +214,7 @@ try{addShop(JSON.parse(localStorage.getItem('tide-shop')))}catch(e){}
 showShop();
 function pick(m){mode=MODES[m]?m:'normal';const p=stats(mode);
   for(const b of document.querySelectorAll('#modes button'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
-  $('rules').textContent=`Hull ${p.hp}. ${p.oil} oil per beacon. Flare scares it for ${p.stun}s and recharges in ${p.cool}s.${mode==='nightmare'?' Wraiths come after 30s in the dark.':''}`;
+  $('rules').textContent=`Hull ${p.hp}. One oil barrel per beacon. Flare scares it for ${p.stun}s and recharges in ${p.cool}s.${mode==='nightmare'?' Wraiths come after 30s in the dark.':''}`;
   if(mode==='endless')$('rules').textContent+=' Survive as long as you can. The Maw grows each minute for 10 minutes. No oil is banked for upgrades.';
   $('specialbtn').setAttribute('aria-pressed',!!p.special);
   if(mode==='wraith')$('rules').textContent+=' Each flare removes one wraith. The Maw only strikes if you sail up to it.';
@@ -273,7 +278,9 @@ function makeCracks(){cracks=[];const black=glow(0x050302),pale=glow(0xd8aa70);
     for(let i=0;i<3;i++)mesh(new Q.ConeGeometry(.12,.9,3),pale,p.x+i*.25-.25,p.y+.3,p.z+i*.15,g).rotation.set(R()-.5,0,R()*2-1);
     mesh(new T.BoxGeometry(.14,1,.08),black,n*.5-.5,.8,-2.56,g).rotation.z=n-.8;
     cracks.push(g)})}
-const showCracks=()=>cracks.forEach((g,i)=>g.visible=i<Math.ceil((D.hp-S.hp)*3/(D.hp-1)));
+const crackCount=hp=>Math.ceil((D.hp-hp)*3/(D.hp-1));
+const showCracks=()=>cracks.forEach((g,i)=>g.visible=i<crackCount(S.hp));
+const partnerHull=()=>coop&&mate?`<br>Partner ${mate.dead?'sunk':'♥'.repeat(Math.max(0,mate.hp))}`:'';
 function startCrash(q){if(open_==='note')hide();if(!sandbox)unlock('crash');if(opt.skip){crashQ=q;crunch();end(false);return}running=false;crashQ=q;cut=0;debris=[];boat.rotation.order='YXZ';cracks.forEach(g=>g.visible=true);document.body.classList.add('cine')}
 function crashScene(dt){const was=cut;cut+=dt;const q=crashQ,dx=S.x-q.x,dz=S.z-q.z,l=Math.hypot(dx,dz),nx=dx/l,nz=dz/l,k=Math.min(1,cut/1.3),d=q.r+3+14*(1-k*k),t=Math.max(0,cut-1.3);
   const recoil=t>0?Math.exp(-t*3)*Math.sin(t*14):0,rock=cut<1.3?Math.sin(cut*9)*.12*k:0;
@@ -374,8 +381,9 @@ function blackout(dt){
   for(const q of isles){if(!q.house||!q.lit)continue;const was=q.burn;q.burn-=dt;
     if(was>30&&q.burn<=30)say('A lighthouse is starting to gutter.');
     const on=q.burn>30||Math.sin(q.burn*23)+Math.sin(q.burn*7)>-1+(30-q.burn)/30;q.beam.visible=on;q.disc.material.opacity=on?.22*Math.min(1,.3+q.burn/60):.02;
-    if(q.burn<=0){q.lit=false;S.lit--;q.lamp.material.color.set(0x333844);world.remove(q.disc,q.beam);if(q.spot)world.remove(q.spot.g);crankSpot(q);say('A lighthouse has burned out.');tone(300,2,.2,0,'sawtooth',50)}}
-  S.away=S.safe?0:S.away+dt;S.mad=Math.max(0,Math.min(1,S.mad+(S.away>30?dt/10:-dt/2)));
+    if(q.burn<=0&&!guest){snuff(q);S.lit--;say('A lighthouse has burned out.');tone(300,2,.2,0,'sawtooth',50)}}
+  if(coop&&S.dead){S.broken=false;S.mad=0}
+  S.away=S.safe||coop&&S.dead?0:S.away+dt;S.mad=Math.max(0,Math.min(1,S.mad+(S.away>30?dt/10:-dt/2)));
   if(!S.broken){if(S.away>10&&Math.random()<dt*.012){S.broken=true;S.fix=0;say('Your lamp shatters. Find a lighthouse.');crunch()}}
   else if(S.safe){S.fix+=dt;say(`Repairing your lamp. Stay ${Math.max(1,Math.ceil(10-S.fix))}s`);if(S.fix>=10){S.broken=false;say('Your lamp is repaired.')}}else S.fix=0;
   if(S.mad>0&&(S.hiss-=dt)<=0){S.hiss=.4+Math.random()*(2-S.mad*1.4);
@@ -385,6 +393,7 @@ function blackout(dt){
     murmur.textContent=w[Math.random()*w.length|0];murmur.style.left=8+Math.random()*55+'%';murmur.style.top=20+Math.random()*50+'%';murmur.style.opacity=S.mad*.8;setTimeout(()=>murmur.style.opacity=0,900)}
   for(const o of oils){o.material.color.set(0x2a2014);for(const c of o.children)if(c.isSprite)c.visible=false}
   $('map').style.display=''}
+function snuff(q){if(!guest&&q.lit){const o=oils.find(o=>o.position.x>5000);if(o)place(o,210)}q.lit=false;q.lamp.material.color.set(0x333844);world.remove(q.disc,q.beam);if(q.spot)world.remove(q.spot.g);crankSpot(q)}
 const dim=()=>D.black&&running&&cut<0;
 function jitter(){if(!dim())return;for(const c of boat.children)if(c.position.z===4)c.visible=!S.broken;skyBeam.visible=false;if(S.broken)needle.visible=false;
   if(S.mad>0&&!opt.still&&!paused){const k=S.mad*.9;cam.position.x+=(Math.random()-.5)*k;cam.position.y+=(Math.random()-.5)*k;cam.rotation.z+=(Math.random()-.5)*k*.08}}
@@ -404,21 +413,23 @@ function calmWraith(){doom=null;surf.visible=false;for(const b of bubs)b.visible
 surf.visible=false;for(const b of bubs)b.visible=false;
 function spook(i,x,y,z,face){const w=wraiths[i];w.g.visible=true;w.g.position.set(x,y,z);w.g.rotation.set(.25,face,0,'YXZ');w.veil.opacity=.55;w.inner.opacity=.5;w.face.opacity=.92;w.arms.forEach(a=>a.rotation.x=-.5+Math.sin(S.time*9+i)*.3)}
 function stopWraiths(){S.ev=null;S.tx=S.tz=0;S.prog=0;S.wraith=false;banish();for(const w of wraiths){w.g.visible=false;w.veil.opacity=w.inner.opacity=w.face.opacity=0}}
+// bring the Maw to a distance the wraiths can drag a boat from
+function summon(b){const p=beast.position,d=Math.hypot(p.x-b.x,p.z-b.z);if(d<=140&&d>=70)return;
+  let a=0;for(let k=0;k<12;k++){a=k*.524;const x=b.x+Math.sin(a)*100,z=b.z+Math.cos(a)*100;if(Math.abs(x)<235&&Math.abs(z)<235&&isles.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+20))break}
+  p.set(b.x+Math.sin(a)*100,0,b.z+Math.cos(a)*100)}
 function wraithNight(dt,safe){S.angry-=dt;
   if(S.ev&&safe){stopWraiths();say('The light drives the wraiths off.')}
   if(!S.ev){S.tx=S.tz=0;if(safe||S.time<8||S.angry>0||(S.next-=dt)>0)return;
     S.next=18+Math.random()*15;const r=Math.random();S.ev=r<.2?'rock':r<.9?'pull':'slow';S.ghosts=2;S.prog=0;
     if(S.ev==='slow'){S.wraith=true;say('Wraiths cling to your hull. Flare to banish them.')}
     else if(S.ev==='rock')say('Two wraiths are rocking your boat! Flare twice or reach the light.');
-    else{say('Wraiths are dragging you to the Maw! Boost and flare!');const p=beast.position,d=Math.hypot(p.x-S.x,p.z-S.z);
-      if(d>140||d<70){let a=0;for(let k=0;k<12;k++){a=k*.524;const x=S.x+Math.sin(a)*100,z=S.z+Math.cos(a)*100;if(Math.abs(x)<235&&Math.abs(z)<235&&isles.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+20))break}
-        p.set(S.x+Math.sin(a)*100,0,S.z+Math.cos(a)*100)}}
+    else{say('Wraiths are dragging you to the Maw! Boost and flare!');if(guest)send({pull:1});else summon(S)}
     tone(220,2,.2,0,'sawtooth',70);return}
   if(S.ev==='slow'){if(!S.wraith){stopWraiths();return}haunt(dt,safe);return}
   const k=S.ghosts/2,p=beast.position,dx=p.x-S.x,dz=p.z-S.z,d=Math.hypot(dx,dz)||1;
   if(S.ev==='rock'){S.prog+=dt*k/15;if(S.prog>=1){startDoom('sink');return true}
     if(Math.floor(S.time*1.1)!==Math.floor((S.time-dt)*1.1)){creak();spray(S.x,S.z,6)}}
-  else{S.tx=dx/d*30*k;S.tz=dz/d*30*k;if(d<22){startDoom('snatch');return true}}
+  else{S.tx=dx/d*30*k;S.tz=dz/d*30*k;if(guest)S.prog+=dt;if(d<22&&(!guest||S.prog>1.5)){startDoom('snatch');return true}}
   for(let i=0;i<S.ghosts;i++){const e=i?-1:1,h=S.h+e*1.57,r=3,x=S.x+Math.sin(h)*r,z=S.z+Math.cos(h)*r;
     spook(i,x,2.6+(S.ev==='rock'?e*Math.sin(S.time*3.5)*1.6*k:0),z,h+3.14)}
   for(let i=S.ghosts;i<4;i++)wraiths[i].g.visible=false}
@@ -490,7 +501,17 @@ function paint(geo,pick){const g=geo.index?geo.toNonIndexed():geo,n=g.attributes
   g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g}
 const speck=(geo,shades)=>paint(geo,f=>shades[(f*7+(f>>2)*3)%shades.length]);
 const painted=()=>mat(0xffffff,{vertexColors:true});
-function strut(a,b,w,m,p){const A=new T.Vector3(...a),B=new T.Vector3(...b),o=mesh(new T.BoxGeometry(w,w,A.distanceTo(B)||1),m,0,0,0,p);o.position.copy(A).lerp(B,.5);o.lookAt(B);return o}
+function chamfer(w,h,d,b=Math.min(.06,w*.2,h*.2,d*.2)){const H=[w/2,h/2,d/2],pos=[];
+  const P=(s,a)=>s.map((v,i)=>v*(H[i]-(i===a?0:b)));
+  const tri=(A,B,C)=>{const u=B.map((v,i)=>v-A[i]),v=C.map((q,i)=>q-A[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    if(n[0]*(A[0]+B[0]+C[0])+n[1]*(A[1]+B[1]+C[1])+n[2]*(A[2]+B[2]+C[2])<0)[B,C]=[C,B];pos.push(...A,...B,...C)};
+  const quad=(A,B,C,D)=>{tri(A,B,C);tri(A,C,D)},S=[-1,1];
+  for(let a=0;a<3;a++){const i=(a+1)%3,j=(a+2)%3,C=(x,y,z)=>{const s=[0,0,0];s[a]=x;s[i]=y;s[j]=z;return s};
+    for(const e of S)quad(P(C(e,-1,-1),a),P(C(e,1,-1),a),P(C(e,1,1),a),P(C(e,-1,1),a));
+    for(const y of S)for(const z of S)quad(P(C(-1,y,z),i),P(C(1,y,z),i),P(C(1,y,z),j),P(C(-1,y,z),j))}
+  for(const x of S)for(const y of S)for(const z of S){const s=[x,y,z];tri(P(s,0),P(s,1),P(s,2))}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g}
+function strut(a,b,w,m,p){const A=new T.Vector3(...a),B=new T.Vector3(...b),o=mesh(chamfer(w,w,A.distanceTo(B)||1),m,0,0,0,p);o.position.copy(A).lerp(B,.5);o.lookAt(B);return o}
 // a billowing sail of small facets with a red stripe and a patch
 function makeSail(p){const pos=[],col=[],rows=7,cols=4,
   at=(i,j)=>{const v=i/rows,u=j/cols;return[Math.sin(Math.PI*u)*Math.sin(Math.PI*(v*.8+.1))*.55,2.3+v*4.8,-.2-u*(1-v)*2.7]};
@@ -570,7 +591,7 @@ const sp=[];for(let i=0;i<700;i++){const a=R()*6.28,h=30+R()*200;sp.push(Math.co
 const stg=new T.BufferGeometry();stg.setAttribute('position',new T.Float32BufferAttribute(sp,3));
 const stars=new T.Points(stg,new T.PointsMaterial({color:0xffffff,size:1.2,fog:false}));stars.visible=false;scene.add(stars);
 
-let isles,oils,beast,segs,jaw,boat,S,running=false,msgT=0,world,ac,beat=0;
+let cans=[],isles,oils,beast,segs,jaw,boat,S,running=false,msgT=0,world,ac,beat=0,carriedOil=false,heldOilModel=null;
 function light(q){q.lit=true;q.burn=BURN;q.lamp.material.color.set(0xffe9a8);
   const d=mesh(new T.CircleGeometry((q.r+13)*reach(),40),new T.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.22,depthWrite:false}),q.x,1.2,q.z,world);d.rotation.x=-Math.PI/2;
   q.disc=d;q.beam=new T.Group();q.beam.position.set(q.x,20,q.z);world.add(q.beam);
@@ -633,10 +654,10 @@ function teach(dt){if(tut<0)return;tutT+=dt;tutDist+=Math.hypot(S.x-tutX,S.z-tut
   const text=[
     `${touch?'Push the stick':'Use WASD or the arrow keys'} to sail. The serpent sleeps until you light your first beacon.`,
     `${touch?'Drag the screen':'Drag, or press Q and E,'} to look around. Double-tap to face forward.`,
-    `Collect glowing oil: the orange dots on your map. You have ${S.oil} of ${D.oil}.`,
+    `Collect an oil barrel: the orange dots on your map. You can carry one at a time.`,
     'Follow the green pointer to a dark lighthouse, then sail into its gold circle. Your boat will hold itself there while you crank. Ease off: ramming rocks at speed cracks your hull.',
     `The serpent is awake! Lit beacons keep it out. ${touch?'Tap Flare':'Press Space'} to scare it away.`,
-    `${touch?'Boost':'Shift'} burns 1 oil for speed. Relight all the beacons to win. Good luck.`][tut];
+    `${touch?'Boost':'Shift'} burns half a fuel can, and so does a flare. Red dots are fuel. Relight all the beacons to win. Good luck.`][tut];
   if($('tuttext').textContent!==text)$('tuttext').textContent=text}
 // wraiths (Nightmare only): 30s without light or a flare and they swarm the boat
 let dark=0,rise=0;
@@ -683,9 +704,9 @@ function island(x,z,r,house,seed=R()*1e9|0){
   const at=(lo,hi)=>{const a=R()*6.28,d=r*(lo+R()*(hi-lo));return[x+Math.sin(a)*d,z+Math.cos(a)*d,a]};
   const put=(g,m,px,py,pz,sx,sy,sz)=>{const o=mesh(g,m,px,py,pz,world);o.scale.set(sx,sy,sz);return o};
   for(let i=0;i<16;i++){const[px,pz]=at(.82,1),k=.35+R()*(i<5?1.5:.7);put(rock,stone[i%3],px,.9,pz,k,k*(.6+R()*.7),k).rotation.set(R()*3,R()*3,0)}
-  const trunk=cyl(.18,.3,2,8),crown=new Q.ConeGeometry(1,1,12),tuft=new Q.ConeGeometry(.14,.9,5);
-  for(let i=0;i<r;i++){const[px,pz]=at(house?.36:.18,.48),h=.8+R()*.6;put(trunk,bark,px,5.6,pz,1,1,1);
-    for(let j=0;j<3;j++)put(crown,leaf[(i+j)%2],px,6.6+j*1.3*h,pz,(1.5-j*.35)*h,2.2*h,(1.5-j*.35)*h)}
+  const trees=[],trunk=cyl(.35,.55,9,8),crown=new Q.ConeGeometry(1,1,12),tuft=new Q.ConeGeometry(.08,.55,5);
+  for(let i=0;i<r;i++){const[px,pz]=at(house?.36:.18,.48),h=.8+R()*.6;const k=h*(house?.55:1);put(trunk,bark,px,5+4.5*k,pz,k,k,k);trees.push([px,pz,.55*k]);
+    for(let j=0;j<3;j++)put(crown,leaf[(i+j)%2],px,5+(8+j*3.8)*k,pz,(3.6-j*.8)*k,6.5*k,(3.6-j*.8)*k)}
   for(let i=0;i<18;i++){const[px,pz]=at(.1,.48);put(tuft,grass,px,5.3,pz,1,.7+R(),1).rotation.z=(R()-.5)*.5}
   for(let i=0;i<3;i++){const[px,pz,a]=at(.8,.86);put(trunk,bark,px,1.75,pz,1,1.2+R(),1).rotation.set(0,a,Math.PI/2)}
   const I={x,z,r,house,lit:false};
@@ -706,19 +727,20 @@ function island(x,z,r,house,seed=R()*1e9|0){
     mesh(new Q.ConeGeometry(2.3,2.5,18),mat(0xa8433a),x,22.5,z,world);
   }
   bake(world,I.lamp);I.seed=seed;I.parts=world.children.slice();while(world.children.length)real.add(world.children[0]);world=real;
-  isles.push(I);
+  I.trees=trees;isles.push(I);
 }
 // build fresh copies at the current quality and hand their shapes to the live objects
 function refit(){
   builtModel=gfx.model;
   const live={world,isles,beast,segs,jaw,boat},swap=new Map();
-  const pair=(a,b)=>{if(!a)return;if(a.isMesh&&b.isMesh)swap.set(a.geometry,b.geometry);b.children.forEach((c,i)=>pair(a.children[i],c))};
+  const pair=(a,b)=>{if(!a||!b)return;if(a.isMesh&&b.isMesh)swap.set(a.geometry,b.geometry);b.children.forEach((c,i)=>pair(a.children[i],c))};
   world=new T.Group();isles=[];
-  for(const q of live.isles){island(q.x,q.z,q.r,q.house,q.seed);const n=isles[isles.length-1];q.parts.forEach((m,i)=>pair(m,n.parts[i]));
+  for(const q of live.isles){if(q.site)continue;island(q.x,q.z,q.r,q.house,q.seed);const n=isles[isles.length-1];q.parts.forEach((m,i)=>pair(m,n.parts[i]));
     if(q.beam)pair(q.beam.children[0],new T.Mesh(new Q.ConeGeometry(5,50,12,1,true)))}
   makeBeast();pair(live.beast,beast);pair(live.jaw,jaw);live.segs.forEach((g,i)=>pair(g,segs[i]));
   if(live.boat.visible){makeBoat();pair(live.boat,boat)}
   for(const o of oils)pair(o,makeOil());
+  for(const o of cans)pair(o,makeCan());
   ({world,isles,beast,segs,jaw,boat}=live);
   world.traverse(o=>{if(o.isMesh&&swap.has(o.geometry))o.geometry=swap.get(o.geometry)});
   for(const g of swap.keys())g.dispose()}
@@ -757,14 +779,14 @@ sandButton('Spawn wraiths',()=>{S.wraith=true;say('Wraiths summoned. Flare to ba
 sandButton('Bring serpent',()=>{const x=S.x-Math.sin(S.h)*40,z=S.z-Math.cos(S.h)*40;beast.position.set(x,1,z);beast.h=S.h;beast.stun=0;setMood('hunt',20);S.time=Math.max(S.time,9);
   say(isles.some(q=>q.lit&&Math.hypot(q.x-S.x,q.z-S.z)<(q.r+13)*reach())?'Serpent is here. It attacks once you leave the beacon ring.':'Serpent is here!')});
 sandButton('Start squall',()=>{W.p=1;W.t=0;W.a=R()*6.283});
-sandButton('Add 10 oil',()=>{S.oil+=10});
+sandButton('Add oil and fuel',()=>{S.oil=1;S.fuel+=10});
 ['Spawn schooner','Spawn broken galleon','Spawn capsized hull'].forEach((name,i)=>sandButton(name,()=>{const key='sand'+i;
   wrecks=wrecks.filter(w=>{if(w.key!==key)return true;world.remove(w.g);w.g.traverse(m=>{if(m.isMesh)m.geometry.dispose()});return false});
   makeWreck(S.x+Math.sin(S.h)*30,S.z+Math.cos(S.h)*30,Math.random()*3|0,S.h+1.57,key,i);say(name.replace('Spawn ','The ')+' is dead ahead.')}));
 sandButton('Exit sandbox',()=>{fade('dip',true);sandbox=false;running=false;zoomMap(false);$('over').style.display='flex';$('story').textContent='You left the sandbox.';$('go').textContent='Set sail'});
 $('sandbtn').onclick=()=>{if(mode==='endless'||MODES[mode].special)pick('normal');ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();ambience();
   paused=held=false;$('menu').style.display=$('paused').style.display=$('over').style.display='none';document.body.classList.remove('cine');
-  reset();sandbox=true;running=true;tut=-1;$('tut').style.display='none';$('msg').style.top='';S.z=-20;S.oil=20;say('Sandbox. Nothing here is saved.')};
+  reset();sandbox=true;running=true;tut=-1;$('tut').style.display='none';$('msg').style.top='';S.z=-20;S.oil=1;S.fuel=20;say('Sandbox. Nothing here is saved.')};
 // lightning reveal: a pale shell behind the serpent's own body shows its real outline through the dark
 const rim=new T.MeshBasicMaterial({color:0xbfe6ff,side:T.BackSide,fog:false});
 function outline(on){if(!beast)return;
@@ -884,7 +906,18 @@ $('set2').onclick=()=>$('gear').onclick();
 $('sand2').onclick=()=>$('sandbtn').onclick();
 $('howbtn').onclick=()=>{const h=$('how');h.hidden=!h.hidden;$('howbtn').setAttribute('aria-expanded',!h.hidden)};
 $('mainbtn').onclick=()=>{setPause(false);running=false;sandbox=false;zoomMap(false);$('story').textContent=intro;$('go').textContent='Set sail';$('over').style.display='flex'};
-function makeOil(){const o=mesh(new T.OctahedronGeometry(1.1),glow(0xffb347),0,1.5,0,world);mesh(cyl(.28,.36,.6,6),mat(0x6b4228),0,1.25,0,o);mesh(cyl(.82,.82,.18,4),mat(0x3a4048),0,0,0,o);bake(o);return o}
+// an oil barrel: bulging staves, iron hoops, painted band, lid and bung
+function barrelBody(p){const prof=[[0,-1.7],[1.05,-1.7],[1.12,-1.55],[1.36,-.9],[1.46,0],[1.36,.9],[1.12,1.55],[1.05,1.7],[.92,1.7],[.92,1.56],[0,1.56]].map(([a,b])=>new T.Vector2(a,b));
+  mesh(speck(new T.LatheGeometry(prof,24),[0x8a5a30,0x74482a,0x9a6838,0x805030]),painted(),0,0,0,p);
+  for(const[y,rad]of[[-1.45,1.19],[-.75,1.4],[.75,1.4],[1.45,1.19]]){const g=new T.TorusGeometry(rad,.09,6,32);g.rotateX(Math.PI/2);mesh(g,mat(0x30363c),0,y,0,p)}
+  mesh(new T.CylinderGeometry(1.485,1.485,.55,32,1,true),mat(0xb03a2e),0,0,0,p);
+  mesh(cyl(.2,.24,.2,10),mat(0x30363c),.45,1.65,0,p);mesh(cyl(.32,.32,.06,10),mat(0xffb347),-.3,1.6,.2,p)}
+function makeHeldOil(){if(heldOilModel)return heldOilModel;heldOilModel=new T.Group();barrelBody(heldOilModel);heldOilModel.scale.setScalar(.24);heldOilModel.position.set(.48,-.48,-1.05);heldOilModel.rotation.set(.12,-.22,-.18);cam.add(heldOilModel);heldOilModel.visible=false;return heldOilModel}
+function makeOil(){const g=new T.TorusGeometry(2.3,.1,6,40);g.rotateX(Math.PI/2);const o=mesh(g,glow(0xffb347),0,1,0,world),b=new T.Group();barrelBody(b);for(const c of b.children.slice()){c.position.y+=.9;o.add(c)}bake(o);return o}
+// a red jerrycan of boat fuel
+function makeCan(p=world){const o=mesh(chamfer(1,1.3,.55,.12),mat(0xc0392b),0,1,0,p),dark=mat(0x2a2420);
+  for(const e of[-1,1])for(const a of[-1,1])strut([-.33,-.45*a,e*.29],[.33,.45*a,e*.29],.07,mat(0x8e2a20),o);
+  for(const x of[-.3,.1])mesh(chamfer(.1,.25,.14),dark,x,.75,0,o);mesh(chamfer(.55,.1,.14),dark,-.1,.9,0,o);mesh(cyl(.11,.14,.3,8),mat(0xe8c15a),.34,.76,0,o).rotation.z=-.4;return o}
 function makeBoat(){
   boat=new T.Group();world.add(boat);
   const hull=mesh(new Q.CylinderGeometry(1.6,1,5,20,4),mat(0x8a4f2d),0,.8,0,boat);hull.rotation.x=Math.PI/2;hull.scale.z=.6;
@@ -903,21 +936,28 @@ function makeBoat(){
 function reset(){
   $('ach').hidden=true;
   Object.assign(W,{x:0,z:0,p:0,t:35,pin:null});for(const e of flow.list)e.m.visible=false;
-  D=stats(mode);endless=mode==='endless'&&!coop;lvl=0;burn=null;calmWraith();for(const m of puffs)m.visible=false;calm={turn:D.turn,stun:D.stun};ranked=!coop;builtModel=gfx.model;
+  D=stats(mode);endless=mode==='endless';lvl=0;burn=null;calmWraith();for(const m of puffs)m.visible=false;calm={turn:D.turn,stun:D.stun};ranked=!coop;builtModel=gfx.model;
   if(world){world.traverse(o=>{if(o.isMesh)o.geometry.dispose()});scene.remove(world)}world=new T.Group();scene.add(world);
-  banish();dropLure();lureWait=20;wrecks=[];isles=[];oils=[];for(const p of[foam,rings])for(const e of p.list)e.m.visible=false;cut=-1;winQ=null;crashQ=null;yaw=0;high=10;
+  banish();dropLure();lureWait=20;wrecks=[];isles=[];oils=[];cans=[];carriedOil=false;if(heldOilModel)heldOilModel.visible=false;for(const p of[foam,rings])for(const e of p.list)e.m.visible=false;cut=-1;winQ=null;crashQ=null;yaw=0;high=10;
   if(endless){chunks=new Set();litKeys=new Set();eseed=R()*1e9|0;S={x:0,z:35};loadChunk(0,1);stream(true)}else{
   for(let i=0;i<7;i++){const a=i*.9,d=55+i*22;island(Math.sin(a)*d,Math.cos(a)*d,11,true)}
   for(let i=0;i<300&&isles.length<26;i++){const x=R()*440-220,z=R()*440-220,r=5+R()*7;
     if(Math.hypot(x,z)>30&&isles.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r+14))island(x,z,r)}}
-  for(let i=0;i<45;i++){const o=makeOil();place(o,i<4?30:210);oils.push(o)}
+  for(let i=0;i<7;i++){const o=makeOil();o.userData.barrel=true;place(o,i<2?100:240);oils.push(o)}
+  for(let i=0;i<22;i++){const o=makeCan();place(o,i<3?70:240);cans.push(o)}
   makeBeast();if(!endless){light(isles[0]);for(const q of isles)if(q.house&&!q.lit)crankSpot(q)}
   makeBoat();
-  makeCracks();S={next:20,ev:null,ghosts:0,prog:0,angry:0,tx:0,tz:0,away:0,mad:0,broken:false,fix:0,hiss:0,clock:0,boost:0,x:0,z:35,h:Math.PI/2,v:0,oil:0,hp:D.hp,bump:0,lit:1,cool:0,hurt:0,time:0,blast:0};
+  makeCracks();S={next:20,ev:null,ghosts:0,prog:0,angry:0,tx:0,tz:0,away:0,mad:0,broken:false,fix:0,hiss:0,clock:0,boost:0,x:0,z:35,h:Math.PI/2,v:0,oil:0,fuel:D.wraith?3:1,hp:D.hp,bump:0,lit:1,cool:0,hurt:0,time:0,blast:0};
   S.ring=mesh(new T.TorusGeometry(1,.04,6,48),glow(0xffd27a),0,1,0,world);S.ring.rotation.x=Math.PI/2;S.ring.visible=false;
   finalQ=null;spawnNotes();nearW=null;spawnWrecks();
 }
-function place(o,range){const cx=endless&&S?S.x:0,cz=endless&&S?S.z:0;do{o.position.x=cx+(R()-.5)*range*2;o.position.z=cz+(R()-.5)*range*2}while(endless&&S&&Math.hypot(o.position.x-cx,o.position.z-cz)<30||isles.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r+3)||wrecks.some(w=>hullDist(w,o.position.x,o.position.z).d<9))}
+// barrels only ever rest on the shore of a small island, one to an island
+function beach(o,range){const c=endless&&S?sailors()[R()*sailors().length|0]:{x:0,z:0};
+  const free=isles.filter(q=>!q.house&&!q.site&&!oils.some(p=>p!==o&&Math.hypot(p.position.x-q.x,p.position.z-q.z)<q.r)),near=free.filter(q=>Math.hypot(q.x-c.x,q.z-c.z)<range),list=near.length?near:free;
+  if(!list.length){o.position.set(9999,2.2,9999);return}
+  const q=list[R()*list.length|0],ph=rng(q.seed)()*6.28,a=R()*6.28,d=q.r*.82*(1+.07*Math.sin(3*a+ph)+.05*Math.sin(7*a+ph*2));
+  o.position.set(q.x+Math.sin(a)*d,2.2,q.z+Math.cos(a)*d)}
+function place(o,range){if(o.userData.barrel)return beach(o,range);const b=endless&&S?sailors():[],c=b[b.length>1?R()*b.length|0:0],cx=c?c.x:0,cz=c?c.z:0;do{o.position.x=cx+(R()-.5)*range*2;o.position.z=cz+(R()-.5)*range*2}while(endless&&S&&Math.hypot(o.position.x-cx,o.position.z-cz)<30||isles.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r+3)||wrecks.some(w=>hullDist(w,o.position.x,o.position.z).d<9))}
 
 const keys={};let jx=0,jy=0,pid=null;
 addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='Space'&&running){e.preventDefault();flare()}});
@@ -933,21 +973,21 @@ gl.onpointerdown=e=>{pinch.set(e.pointerId,{x:e.clientX,y:e.clientY});gl.setPoin
   if(pinch.size>2)return;look=e.pointerId;lx=e.clientX;ly=e.clientY;if(e.timeStamp-tap<300){yaw=0;high=10}tap=e.timeStamp};
 gl.onpointermove=e=>{const p=pinch.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;
   if(pinch.size===2){const d=spread();zoomBy(gap/d);gap=d;return}
-  if(e.pointerId!==look)return;yaw-=(e.clientX-lx)/innerWidth*6.28;high=Math.max(4,Math.min(30,high+(e.clientY-ly)*.08));lx=e.clientX;ly=e.clientY};
+  if(e.pointerId!==look)return;yaw-=(e.clientX-lx)/innerWidth*6.28;high=Math.max(window.ashoreNow?-24:4,Math.min(30,high+(e.clientY-ly)*.08*(window.ashoreNow?2:1)));lx=e.clientX;ly=e.clientY};
 gl.onpointerup=gl.onpointercancel=e=>{pinch.delete(e.pointerId);if(e.pointerId===look)look=null};
 addEventListener('wheel',e=>{if(running&&!paused)zoomBy(e.deltaY>0?1.15:1/1.15)},{passive:true});
 addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&running){zoom=1;opt.fp=!opt.fp;$('opt-fp').checked=opt.fp;put('tide-opts',opt)}});
-function boost(){if(!running||paused||open_==='note'||S.boost>0)return;if(S.oil<1){say('No oil to burn');return}S.oil--;S.boost=3;say('Burning 1 oil');noise(1.4,'bandpass',300,2200,.6,.15)}
+function boost(){if(!running||paused||open_==='note'||S.boost>0)return;if(S.fuel<.5){say('No fuel. Find a can.');return}S.fuel-=.5;S.boost=3;say('Burning half a can');noise(1.4,'bandpass',300,2200,.6,.15)}
 $('boost').onpointerdown=boost;addEventListener('keydown',e=>{if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&!e.repeat)boost()});
 const st=$('stick');
 function move(e){if(e.pointerId!==pid)return;const b=st.getBoundingClientRect();let x=(e.clientX-b.left-60)/45,y=(e.clientY-b.top-60)/45;const l=Math.max(1,Math.hypot(x,y));jx=x/l;jy=y/l;$('nub').style.transform=`translate(${jx*35}px,${jy*35}px)`}
 st.onpointerdown=e=>{pid=e.pointerId;st.setPointerCapture(pid);move(e)};st.onpointermove=move;
 st.onpointerup=st.onpointercancel=()=>{pid=null;jx=jy=0;$('nub').style.transform=''};
 $('flare').onpointerdown=()=>flare();
-function flare(){if(!running||paused||open_==='note'||S.cool>0)return;count('flares');S.cool=D.cool;
+function flare(){if(!running||paused||open_==='note'||S.cool>0)return;if(S.fuel<.5){say('No fuel for a flare. Find a can.');return}S.fuel-=.5;count('flares');S.cool=D.cool;
   if(D.wraith&&S.ev){if(S.ev!=='slow'&&--S.ghosts>0){S.blast=.6;say('One wraith flees. One more!');noise(1.5,'bandpass',400,4000,.5,.1);return}stopWraiths()}S.wraith=false;banish();S.blast=.6;
   beast.stun=D.stun;say('It flees from the flare');noise(1.5,'bandpass',400,4000,.5,.1);tone(300,1.2,.15,0,'sawtooth',1400)}
-$('go').onclick=()=>{sandbox=false;ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();ambience();reset();running=true;$('over').style.display='none';say('Leave the light. Find the oil.');startTutorial();if(endless||D.special){tut=-1;$('tut').style.display='none';$('msg').style.top=''}};
+$('go').onclick=()=>{sandbox=false;ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();ambience();reset();running=true;$('over').style.display='none';say('Leave the light. Find an oil barrel.');startTutorial();if(endless||D.special){tut=-1;$('tut').style.display='none';$('msg').style.top=''}};
 // settings, best times and save codes
 let best={};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -983,7 +1023,7 @@ Object.assign(opt,get('tide-opts'));delete opt.low;addBest(get('tide-best'));add
 for(const k in opt){const c=$('opt-'+k);c.checked=opt[k];c.onchange=()=>{opt[k]=c.checked;put('tide-opts',opt);applyOpts()}}
 const note=t=>$('note').textContent=t;
 function showStats(){const h=Math.floor(ST.time/3600),m=Math.floor(ST.time/60)%60;
-  const rows=[['Time at sea',h?`${h}h ${m}m`:clock2(ST.time)],['Voyages finished',ST.wins+ST.eaten+ST.crashes],['Voyages won',ST.wins],['Eaten by the Maw',ST.eaten],['Sunk on rocks',ST.crashes],['Lighthouses lit',ST.lit],['Oil collected',ST.oil],['Flares fired',ST.flares],
+  const rows=[['Time at sea',h?`${h}h ${m}m`:clock2(ST.time)],['Voyages finished',ST.wins+ST.eaten+ST.crashes],['Voyages won',ST.wins],['Eaten by the Maw',ST.eaten],['Sunk on rocks',ST.crashes],['Lighthouses lit',ST.lit],['Oil barrels collected',ST.oil],['Flares fired',ST.flares],
     ...Object.keys(MODES).filter(k=>k!=='endless'&&!MODES[k].special).map(k=>[`Best ${MODES[k].name} time`,best[k]?clock2(best[k]):'None yet']),['Longest endless survival',bestE.t?clock2(bestE.t):'None yet'],['Most lighthouses in endless',bestE.n],['Achievements',`${Object.keys(ACH).filter(k=>ach[k]).length} of ${Object.keys(ACH).length}`]];
   show('stats','<h2>Stats</h2>'+rows.map(([a,b])=>`<div style="display:flex;justify-content:space-between;gap:12px;max-width:360px;margin:auto;padding:7px 0;border-bottom:1px solid #ffffff22;text-align:left"><span>${a}</span><b>${b}</b></div>`).join(''),[['Close',hide]])}
 $('statsbtn').onclick=showStats;
@@ -998,7 +1038,7 @@ $('wipe').onclick=()=>{if(Date.now()>armed){armed=Date.now()+4000;note('Press Re
   armed=0;ST=blankStats();saveStats();best={};bestE={t:0,n:0};put('tide-endless',bestE);shop.earned=0;shop.owned={};saveShop();showShop();pick(mode);learn=true;label();showBest();$('save').value='';
   L.found=[];L.played=0;saveLore();showJournalButton();for(const k in ach)delete ach[k];queue.length=0;showAch();
   try{localStorage.removeItem('tide-best');localStorage.removeItem('tide-tutorial');localStorage.removeItem('tide-ach')}catch(e){}note('Progress reset.')};
-function end(won){$('map').style.display=opt.map?'':'none';count(won?'wins':crashQ?'crashes':'eaten');saveStats();fade('dip',true);zoomMap(false);searchBtn.style.display='none';if(open_!=='end')hide();if(!sandbox){L.played++;saveLore()}if(endless){addEndless({t:S.time,n:S.lit-1});showBest()}if(won&&!sandbox&&ranked&&!D.special){addBest({[mode]:S.time});put('tide-best',best);showBest()}running=false;$('tut').style.display='none';$('msg').style.top='';$('over').style.display='flex';
+function end(won){$('map').style.display=opt.map?'':'none';count(won?'wins':crashQ?'crashes':'eaten');saveStats();fade('dip',true);zoomMap(false);searchBtn.style.display='none';if(open_!=='end')hide();if(!sandbox){L.played++;saveLore()}if(endless&&ranked){addEndless({t:S.time,n:S.lit-1});showBest()}if(won&&!sandbox&&ranked&&!D.special){addBest({[mode]:S.time});put('tide-best',best);showBest()}running=false;$('tut').style.display='none';$('msg').style.top='';$('over').style.display='flex';
   $('story').textContent=won?`All seven beacons burn again. You did it in ${Math.floor(S.time/60)}m ${Math.floor(S.time%60)}s.`:crashQ?`Your hull broke apart on the rocks. You had ${S.lit} of 7 beacons lit.`:`Its jaws crushed your ship. You had ${S.lit} of 7 beacons lit.`;
   if(endless)$('story').textContent=`${crashQ?'Your hull broke apart':'The Maw took you'}. You survived ${clock2(S.time)} and lit ${S.lit-1} lighthouse${S.lit===2?'':'s'}.`;
   if(D.dawn)$('story').textContent=won?'The sun is up. The Maw burned and fled. You survived the night.':`${crashQ?'Your hull broke apart':'The Maw took you'} with ${clock2(Math.ceil(DAWN-S.clock))} left until sunrise.`;
@@ -1051,11 +1091,11 @@ function update(dt){
   S.h-=Math.max(-1,Math.min(1,turn))*2*dt;
   S.boost-=dt;const fov=S.boost>0?76:65;cam.fov+=(fov-cam.fov)*Math.min(1,dt*6);cam.updateProjectionMatrix();
   S.v+=((S.boost>0?38:Math.max(-.5,Math.min(1,gas))*24)*D.boat*(rise>=1?.8:1)-S.v)*dt*(S.boost>0?3:1.5);
-  $('boost').style.opacity=S.boost>0||S.oil<1?.4:1;
+  $('boost').style.opacity=S.boost>0||S.fuel<.5?.4:1;
   weather(dt);if(endless){surge();stream()}
   const px=W.x+(S.tx||0),pz=W.z+tide(S.x,S.time)+(S.tz||0);
   S.x+=(Math.sin(S.h)*S.v+px)*dt;S.z+=(Math.cos(S.h)*S.v+pz)*dt;
-  if(!endless){S.x=Math.max(-240,Math.min(240,S.x));S.z=Math.max(-240,Math.min(240,S.z))}
+  if(!endless){const B=window.xBound||240;S.x=Math.max(-B,Math.min(B,S.x));S.z=Math.max(-B,Math.min(B,S.z))}
   // auto-dock: near a crank circle with enough oil, the boat settles on its centre; pull back or boost to leave
   if(!S.dead&&S.oil>=D.oil&&S.boost<=0&&gas>-.3)for(const q of isles){if(!q.spot||q.lit)continue;const c=q.spot.g.position;
     if(Math.hypot(S.x-c.x,S.z-c.z)<6.5){const k=Math.min(1,dt*5);S.x-=px*dt;S.z-=pz*dt;S.x+=(c.x-S.x)*k;S.z+=(c.z-S.z)*k;S.v=0;break}}
@@ -1068,18 +1108,22 @@ function update(dt){
     if(q.spot&&!guest){const c=q.spot.g.position,near=b=>!b.dead&&Math.hypot(b.x-c.x,b.z-c.z)<4.5,crew=q.lit?0:(near(S)?1:0)+(coop&&near(mate)?1:0),on=crew>0,was=q.crank;q.spot.g.visible=!q.lit;
       q.crank=on&&S.oil>=D.oil?q.crank+dt*crew:Math.max(0,q.crank-dt*2);q.spot.fill.scale.setScalar(Math.max(.01,Math.min(1,q.crank/3)));
       if(on&&S.oil>=D.oil){say(`Cranking the lantern. Hold for ${Math.max(1,Math.ceil(3-q.crank))}`);if(Math.floor(q.crank*3)>Math.floor(was*3))tone(140+q.crank*60,.08,.15,0,'square')}
-      if(on&&q.crank>=3&&!offerDark(q)){q.spot.g.visible=false;S.oil-=D.oil;light(q);S.lit++;count('lit');saveStats();if(endless)litKeys.add(q.key);[262,330,392,523].forEach((f,i)=>tone(f,2.2,.18,i*.12,'triangle'));S.hp=Math.min(D.hp,S.hp+1);showCracks();
+      if(on&&q.crank>=3&&!offerDark(q)){q.spot.g.visible=false;S.oil=0;if(endless){const o=oils.find(o=>o.position.x>5000);if(o)place(o,210)}light(q);S.lit++;count('lit');saveStats();if(endless)litKeys.add(q.key);[262,330,392,523].forEach((f,i)=>tone(f,2.2,.18,i*.12,'triangle'));S.hp=Math.min(D.hp,S.hp+1);showCracks();
         say(endless?`Lighthouse ${S.lit-1} lit. Hull repaired.`:`Beacon lit, ${S.lit} of 7. Hull repaired.`);if(!endless&&!D.dawn&&S.lit===7){startWin(q);return}}
-      else if(on&&S.oil<D.oil&&msgT<=0)say(`This lighthouse needs ${D.oil} oil. You have ${S.oil}.`)}
+      else if(on&&S.oil<D.oil&&msgT<=0)say('This lighthouse needs an oil barrel.')}
     if(q.beam)q.beam.rotation.y+=dt}
-  for(const o of oils){o.material.color.set(Math.hypot(o.position.x-S.x,o.position.z-S.z)<40?0xffe08a:0x6b4a20);o.rotation.y+=dt*2;o.position.y=1.8+Math.sin(S.time*3+o.position.x)*.4;
-    if(!guest&&(!S.dead&&Math.hypot(o.position.x-S.x,o.position.z-S.z)<4||coop&&!mate.dead&&Math.hypot(o.position.x-mate.x,o.position.z-mate.z)<4)){S.oil++;count('oil');if(!sandbox&&!coop&&!endless){shop.earned++;saveShop();showShop()}tone(660,.25,.2);tone(990,.4,.2,.09);place(o,210);if(S.oil===D.oil)say('Enough oil. Find a dark lighthouse.')}}
-  S.safe=safe;if(D.black)blackout(dt);if(D.dawn){const was=S.clock;if(!safe)S.clock+=dt;
+  const touching=(o,d=4.5)=>!S.dead&&Math.hypot(o.position.x-S.x,o.position.z-S.z)<d||coop&&!mate.dead&&Math.hypot(o.position.x-mate.x,o.position.z-mate.z)<d;
+  for(const o of oils){o.visible=o.position.x<5000;o.material.color.set(Math.hypot(o.position.x-S.x,o.position.z-S.z)<40?0xffe08a:0x6b4a20);o.position.y=2.2;
+    }
+  for(const o of cans){o.rotation.y+=dt;o.position.y=.9+Math.sin(S.time*3+o.position.x)*.25;
+    if(!guest&&touching(o)){S.fuel++;place(o,210);tone(520,.15,.15);say('Fuel can aboard: 2 boosts or flares.')}}
+  if(!boat.userData.tank){const t=boat.userData.tank=new T.Group();barrelBody(t);t.scale.setScalar(.38);t.position.set(0,1.5,-1.4);boat.add(t)}boat.userData.tank.visible=S.oil>0;
+  if(window.ashoreNow)safe=true;S.safe=safe;if(D.black)blackout(dt);if(D.dawn){const was=S.clock;if(!guest)S.held=coop?safe&&!S.dead||mate.safe&&!mate.dead:safe;if(!S.held)S.clock+=dt;
     if(was<DAWN/2&&S.clock>=DAWN/2)say('The sky is turning grey.');if(was<DAWN-60&&S.clock>=DAWN-60)say('One minute to sunrise.');
-    if(S.clock>=DAWN){sunUp();return}}
+    if(S.clock>=DAWN){if(guest)S.clock=DAWN;else{sunUp();return}}}
   const me={x:S.x,z:S.z,safe,dead:S.dead},tg=coop?coopTarget(me):me,p=beast.position,dx=tg.x-p.x,dz=tg.z-p.z,d=Math.hypot(dx,dz)||1,md=Math.hypot(S.x-p.x,S.z-p.z);
-  if(D.wraith&&md<22&&!safe&&beast.stun<=0&&!S.ev){if(S.angry<=0){say('You woke it!');roar()}S.angry=8}
-  const riled=!D.wraith||S.angry>0;
+  if(D.wraith&&!S.dead&&md<22&&!safe&&beast.stun<=0&&!S.ev){if(S.angry<=0){say('You woke it!');roar()}S.angry=8}
+  const riled=!D.wraith||S.angry>0||coop&&mate.angry&&!mate.dead;
   beast.stun-=dt;const chase=riled&&!tg.safe&&beast.stun<=0&&S.time>8&&!(tut>=0&&tut<4),mine=riled&&!safe&&!S.dead&&beast.stun<=0&&S.time>8&&!(tut>=0&&tut<4);
   const rage=endless?Math.min(6,lvl):S.lit-1; // beacons you have relit: the serpent grows bolder with each
   let a=Math.atan2(dx,dz),sp=D.speed+rage*D.ramp;
@@ -1093,7 +1137,7 @@ function update(dt){
     if(q){const ex=q.x+Math.sin(S.time*.5)*24-p.x,ez=q.z+Math.cos(S.time*.5)*24-p.z;a=Math.atan2(ex,ez);sp=Math.hypot(ex,ez)>50?14+rage:9+rage}}
   if(!riled&&beast.stun<=0){ // alternates between the edge of the map and a dark lighthouse
     const q=S.time%60>30&&isles.filter(q=>q.house&&!q.lit).sort((m,n)=>Math.hypot(m.x-p.x,m.z-p.z)-Math.hypot(n.x-p.x,n.z-p.z))[0],cx=q?q.x:0,cz=q?q.z:0,rad=q?26:205,t=Math.atan2(p.x-cx,p.z-cz)+(q?.7:.25);
-    a=Math.atan2(cx+Math.sin(t)*rad-p.x,cz+Math.cos(t)*rad-p.z);sp=S.ev==='pull'?0:q?10:16}
+    a=Math.atan2(cx+Math.sin(t)*rad-p.x,cz+Math.cos(t)*rad-p.z);sp=S.ev==='pull'||coop&&mate.pull&&!mate.dead?0:q?10:16}
   if(endless)sp*=1+.3*lvl; // 4x at minute 10
   // steer around whichever island is first in the way, along its nearer side
   let block=null,first=1e9;
@@ -1111,7 +1155,7 @@ function update(dt){
   let lead=p;segs.forEach((g,i)=>{const s=g.position,ex=s.x-lead.x,ez=s.z-lead.z,e=Math.hypot(ex,ez)||1;s.x=lead.x+ex/e*4.3;s.z=lead.z+ez/e*4.3;solid(s,(4.4-(i+1)*.22)*1.3);g.rotation.y=Math.atan2(-ex,-ez);s.y=Math.sin(S.time*3-i*.6)*2-.5-beast.deep;if(i%4===3){if(s.y>0&&!g.up)ripple(s.x,s.z,1-i*.03);g.up=s.y>0}lead=s});
   if(beast.deep>4&&S.time>(beast.stirAt||0)){beast.stirAt=S.time+.3;const g=segs[Math.floor(Math.random()*9)].position;
     ripple(p.x,p.z,1.1);ripple(g.x,g.z,.7);emit(foam,p.x+Math.random()*6-3,p.z+Math.random()*6-3,.7,1.2,1.4,.35)}
-  wake(dt);teach(dt);if(D.wraith){if(wraithNight(dt,safe))return}else haunt(dt,safe);loreTick();wreckTick(dt);doorTick();deceive(dt,safe);
+  wake(dt);teach(dt);if(D.wraith){if(!(coop&&S.dead)&&wraithNight(dt,safe))return}else haunt(dt,safe);loreTick();wreckTick(dt);doorTick();deceive(dt,safe);
   if(finalQ&&finalQ.crank<3){finalQ=null;hide();if(coop)send({unask:1})}
   if(mine&&mood==='hunt'&&Math.hypot(S.x-p.x-Math.sin(beast.h)*13,S.z-p.z-Math.cos(beast.h)*13)<10&&S.hurt<=0){S.hp=0;startCut();return}
   const near=mine?Math.max(0,1-md/110):0,red=mine&&mood==='hunt';if(red&&near>.3&&S.time>(S.roarAt||0)){roar();S.roarAt=S.time+14}const hurt=S.hurt>2||S.bump>1,stalked=mine&&!red;
@@ -1119,7 +1163,7 @@ function update(dt){
   $('dread').style.opacity=hurt?1:red?Math.max(.4,near):stalked?.9:0;
   beat-=dt;if(near>0&&beat<=0){beat=red?1.2-near*.85:1.6;thump(red?.2+near*.6:.2)}
   S.blast-=dt;S.ring.visible=S.blast>0;S.ring.position.set(S.x,1.5,S.z);const k=(.6-S.blast)*46+1;S.ring.scale.set(k,k,1);
-  const hud=`Hull ${'♥'.repeat(Math.max(0,S.hp))}<br>Oil ${S.oil}<br>`+(endless?`Lighthouses ${S.lit-1}<br>Time ${clock2(S.time)}<br>Maw level ${lvl} / 10`:(D.dawn?`Beacons ${S.lit} / 7<br>Sunrise in ${Math.floor(Math.ceil(DAWN-S.clock)/60)}:${String(Math.ceil(DAWN-S.clock)%60).padStart(2,'0')}${S.safe?' (stopped)':''}`:`Beacons ${S.lit} / 7`));const warn=S.ev==='rock'?`<br>Capsizing ${Math.floor(S.prog*100)}%`:'';if($('stats').innerHTML!==hud+warn)$('stats').innerHTML=hud+warn;
+  const hud=`Hull ${'♥'.repeat(Math.max(0,S.hp))}<br>Oil barrel ${(S.oil||carriedOil?1:0)}/1<br>Fuel ${S.fuel} cans<br>`+(endless?`Lighthouses ${S.lit-1}<br>Time ${clock2(S.time)}<br>Maw level ${lvl} / 10`:(D.dawn?`Beacons ${S.lit} / 7<br>Sunrise in ${Math.floor(Math.ceil(DAWN-S.clock)/60)}:${String(Math.ceil(DAWN-S.clock)%60).padStart(2,'0')}${S.held?' (stopped)':''}`:`Beacons ${S.lit} / 7`));const warn=S.ev==='rock'?`<br>Capsizing ${Math.floor(S.prog*100)}%`:'';const all=hud+partnerHull()+warn;if($('stats').innerHTML!==all)$('stats').innerHTML=all;
   const fl=String(S.cool>0?Math.ceil(S.cool):'Flare');if($('flare').textContent!==fl)$('flare').textContent=fl;$('flare').style.opacity=S.cool>0?.35:1;
 }
 const mc=$('map').getContext('2d');
@@ -1131,10 +1175,11 @@ addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat&&running)zoomMap(!b
 function drawMap(){mc.clearRect(0,0,130,130);
   const dot=(x,z,c,r,edge)=>{const dx=x-S.x,dz=z-S.z,s=Math.sin(S.h),co=Math.cos(S.h);let a=(-dx*co+dz*s)*.5,b=-(dx*s+dz*co)*.5;const d=Math.hypot(a,b);
     if(d>60){if(!edge)return;a*=60/d;b*=60/d}mc.fillStyle=c;mc.beginPath();mc.arc(65+a,65+b,r,0,7);mc.fill()};
-  for(const q of isles)dot(q.x,q.z,q.house?(q.lit?'#ffe9a8':'#ff6b5a'):'#5d8a6c',q.house?4:3,q.house);
+  for(const q of isles)dot(q.x,q.z,q.house?(q.lit?'#ffe9a8':'#ff6b5a'):'#5d8a6c',q.house?4:q.site?8:3,q.house||q.site);
   for(const w of wrecks){const dx=w.x-S.x,dz=w.z-S.z;if(Math.hypot(dx,dz)>150)continue;const s=Math.sin(S.h),co=Math.cos(S.h);let a=(-dx*co+dz*s)*.5,b=-(dx*s+dz*co)*.5;const k=Math.min(1,58/(Math.hypot(a,b)||1));a=65+a*k;b=65+b*k;
     mc.fillStyle='#e0a866';mc.beginPath();mc.moveTo(a-6,b+1);mc.lineTo(a+6,b+1);mc.lineTo(a+3,b+5);mc.lineTo(a-3,b+5);mc.fill();mc.fillRect(a-.7,b-6,1.4,7);mc.beginPath();mc.moveTo(a+1,b-6);mc.lineTo(a+5,b-1);mc.lineTo(a+1,b-1);mc.fill()}
-  for(const o of oils)dot(o.position.x,o.position.z,'#ffb347',2);
+  for(const o of oils)if(o.position.x<5000)dot(o.position.x,o.position.z,'#ffb347',3);
+  for(const o of cans)dot(o.position.x,o.position.z,'#e0453a',1.3);
   if(Math.hypot(beast.position.x-S.x,beast.position.z-S.z)<90)dot(beast.position.x,beast.position.z,'#ff1500',6);
   if(S.oil>=D.oil){const goal=isles.filter(q=>q.house&&!q.lit).sort((m,n)=>Math.hypot(m.x-S.x,m.z-S.z)-Math.hypot(n.x-S.x,n.z-S.z))[0];
     if(goal){const dx=goal.x-S.x,dz=goal.z-S.z,s=Math.sin(S.h),co=Math.cos(S.h);let a=(-dx*co+dz*s)*.5,b=-(dx*s+dz*co)*.5;
@@ -1224,7 +1269,7 @@ function makeWreck(x,z,note,turn,key,design){const g=new T.Group(),w=mat(0x5a463
   part();[[8,6],[-8,-7],[-7,12],[7,-14],[10,-2]].forEach(([a,b],i)=>box(a,0,b,.9,.5,2+i%3,i%2?old:w,0,i*1.3,0));
   for(const q of g.children)bake(q);
   g.position.set(x,.2,z);g.rotation.set(.03,turn,design===2?.05:.12);world.add(g);const W2={x,z,note,key,g,ax:Math.sin(turn),az:Math.cos(turn)};wrecks.push(W2);
-  for(const o of oils)if(hullDist(W2,o.position.x,o.position.z).d<9)place(o,210)}
+  for(const o of[...oils,...cans])if(o.position.x<5000&&hullDist(W2,o.position.x,o.position.z).d<9)place(o,210)}
 function hullDist(w,x,z){const t=Math.max(-11,Math.min(11,(x-w.x)*w.ax+(z-w.z)*w.az)),dx=x-w.x-w.ax*t,dz=z-w.z-w.az*t;return{d:Math.hypot(dx,dz)||1,dx,dz}}
 const clearSea=(x,z,list)=>list.every(q=>Math.hypot(q.x-x,q.z-z)>(q.house?q.r*1.1+46:q.r+24));
 function spawnWrecks(){if(endless)return;const first=R()*3|0,designs=[first,(first+1+(R()*2|0))%3];
@@ -1319,7 +1364,7 @@ function lanternRoom(q,hasPage){const g=new T.Group();g.position.set(q.x,TOPY,q.
 function creakWood(){const f=90+Math.random()*80;tone(f,.3,.035,0,'sawtooth',f*(1.2+Math.random()*.5));noise(.3,'bandpass',500,900,.05,.08)}
 function footstep(){noise(.12,'lowpass',420,140,.22,.008);tone(70+Math.random()*25,.09,.08);if(Math.random()<.3)creakWood()}
 function enterTower(warp){const q=warp||doorIsle;if(!q||!warp&&q.page==null||!running||coop||open_||tower)return;paused=true;jx=jy=0;pid=null;for(const k in keys)keys[k]=0;S.v=0;
-  tower={q,k:0,step:0,top:null,yaw:0,pitch:.1,x:0,z:2.6,walk:0,next:4};still();drag=null;enterBtn.style.display=searchBtn.style.display='none';readBtn.style.display='none';ui.style.display='block';
+  towerExit();tower={q,k:0,step:0,top:null,yaw:0,pitch:.1,x:0,z:2.6,walk:0,next:4};still();drag=null;enterBtn.style.display=searchBtn.style.display='none';readBtn.style.display='none';ui.style.display='block';
   document.body.classList.add('intower');gale.style.visibility='hidden';msgT=0;$('msg').textContent='';noise(.7,'bandpass',200,500,.12,.1);creakWood()}
 enterBtn.onclick=()=>enterTower();
 // sandbox only: jump straight inside the nearest lighthouse, lit or not, with or without a note
@@ -1329,6 +1374,8 @@ function leaveTower(){const t=tower;if(!t)return;tower=null;still();ui.style.dis
   if(t.top){for(const o of t.hidden)o.visible=true;for(const[m,old] of t.cut){m.geometry.dispose();m.geometry=old}t.q.lamp.visible=true;if(t.q.halo)t.q.halo.scale.set(t.halo,t.halo,1);scene.remove(t.top);t.top.traverse(m=>{if(m.isMesh&&![BOX,BALL,ROD].includes(m.geometry))m.geometry.dispose()});const o=t.old;scene.background.copy(o.bg);scene.fog.color.copy(o.fog);scene.fog.near=o.near;scene.fog.far=o.far;hemi.intensity=o.hemi;rain.visible=o.rain}
   for(const k in keys)keys[k]=0;S.v=0;paused=held=false;noise(.35,'lowpass',300,80,.2,.01)}
 outBtn.onclick=leaveTower;
+// on foot you come back out of the door, not onto the boat
+const towerExit=()=>outBtn.textContent=window.ashoreNow?'Leave lighthouse':'Return to ship';
 readBtn.onclick=()=>{const q=tower.q,i=q.page;if(i==null)return;q.page=null;tower.top.userData.paper.visible=false;take(i);readBtn.style.display='none';still();rustle();show('page',page(i),[['Fold it away',hide]])};
 function reachTop(){const t=tower;t.old={bg:scene.background.clone(),fog:scene.fog.color.clone(),near:scene.fog.near,far:scene.fog.far,hemi:hemi.intensity,rain:rain.visible};
   t.top=lanternRoom(t.q,t.q.page!=null);scene.background.set(0);scene.fog.color.set(0);scene.fog.near=600;scene.fog.far=900;hemi.intensity=.8;rain.visible=false;t.yaw=0;t.pitch=-.2;creakWood()
@@ -1631,19 +1678,21 @@ ren.setAnimationLoop(()=>{let dt=Math.min(clock.getDelta(),.05);if(paused&&!coop
 <script>
 // two-player co-op: phones connect directly; the host runs the shared world, each phone runs its own boat
 const PRE='lanterntide-co-';let peer,conn,mate,ghost,sentAt=0;
-const base={update,startCrash,startCut,startWin,flare,end};
+const base={update,startCrash,startCut,startWin,flare,end,sunUp,startDoom};
+let sunrise=false;
 // the shared serpent keeps simulating while one phone plays its death scene, so remember where it really is
 let sim;
 const saveSim=()=>sim=[beast,...segs].map(o=>[o.position.clone(),o.rotation.y]);
 const restoreSim=()=>{if(!sim)return;[beast,...segs].forEach((o,i)=>{o.position.copy(sim[i][0]);o.rotation.set(0,sim[i][1],0)})};
-function clearCut(){cut=-1;crashQ=null;document.body.classList.remove('cine');$('fade').style.opacity=0}
+function clearCut(){cut=-1;crashQ=null;burn=null;sunrise=false;calmWraith();rain.visible=true;if(beast){beast.visible=true;for(const g of segs)g.visible=true}document.body.classList.remove('cine');$('fade').style.opacity=0}
 const send=m=>{if(conn&&conn.open)conn.send(m)};
 const box=document.createElement('div');box.id='coopbox';box.hidden=true;
-box.innerHTML='<button id="hostbtn">Host a room</button><div><input id="code" maxlength="4" placeholder="Code" aria-label="Room code"><button id="joinbtn">Join</button></div><p id="cstat">Relay version. Keep the game open on both phones.</p>';
+box.innerHTML='<button id="hostbtn">Host a room</button><div><input id="code" maxlength="4" placeholder="Code" aria-label="Room code"><button id="joinbtn">Join</button></div><p id="cstat">The host’s chosen mode is used. Keep the game open on both phones.</p>';
 $('how').before(box);
 const open=document.createElement('button');open.textContent='Co-op (2 players)';open.style.gridColumn='1/-1';document.querySelector('.list').prepend(open);
 open.onclick=()=>box.hidden=!box.hidden;
 $('code').addEventListener('keydown',e=>e.stopPropagation());
+$('save').addEventListener('keydown',e=>e.stopPropagation());
 const status=t=>$('cstat').textContent=t;
 function leave(){coop=guest=false;const p=peer;peer=conn=null;if(p)p.destroy()}
 function setup(){leave();if(!window.mqtt){status('Could not load the connection library. Check your internet.');return false}
@@ -1660,12 +1709,12 @@ function relay(code,host,up){
   client.on('connect',()=>client.subscribe(inbox,{qos:1},err=>{if(err){status('The relay refused the room. Try again.');return}if(peer===mine)up()}));
   client.on('message',(t,data)=>{if(peer!==mine)return;let m;try{m=JSON.parse(data)}catch(e){return}heard=Date.now();
     if(m.bye){if(conn)lost();return}
-    if(m.hello){if(!host)return;if(!conn){conn=link;if(mode==='endless'||MODES[mode].special)pick('normal');const start={start:1,seed:Math.random()*1e9|0,mode,lore:pickNotes(mode,m.lore||{}),have:L};pal={found:[...(m.lore&&m.lore.found||[])]};link.start=start;send(start);begin(start,false)}else if(conn.start&&m.hello===1)send(conn.start);return}
+    if(m.hello){if(!host)return;if(!conn){conn=link;const start={start:1,seed:Math.random()*1e9|0,mode,lore:pickNotes(mode,m.lore||{}),have:L};pal={found:[...(m.lore&&m.lore.found||[])]};link.start=start;send(start);begin(start,false)}else if(conn.start&&m.hello===1)send(conn.start);return}
     if(m.start){if(!conn){conn=link;begin(m,true)}return}
     receive(m)});
   timer=setInterval(()=>{if(peer!==mine){clearInterval(timer);return}if(!host&&!conn&&client.connected)link.send({hello:1,lore:L});
     if(conn&&Date.now()-heard>30000)lost()},1000)}
-function lost(){if(coop&&winQ&&cut>=0){conn=null;return}conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
+function lost(){if(coop&&(winQ||sunrise)&&cut>=0){conn=null;return}conn=null;status('Your partner disconnected.');if(!coop||!running){leave();return}
   if(S.dead){finish(false);return}leave();W.t=10;if(ghost)ghost.visible=false;say('Partner lost. You sail on alone.')}
 $('hostbtn').onclick=()=>{if(!setup())return;const code=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random()*23|0]).join('');
   status('Opening a room…');relay(code,true,()=>status(`Room code: ${code}. Waiting for your partner…`))};
@@ -1673,45 +1722,62 @@ $('joinbtn').onclick=()=>{const code=$('code').value.trim().toUpperCase();if(cod
   status('Connecting to the relay…');relay(code,false,()=>status('Looking for room '+code+'… If nothing happens, check the code.'))};
 function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
-  coopDeal=m.lore||[];if(isGuest)pal={found:[...(m.have&&m.have.found||[])]};R=seeded(m.seed);reset();R=Math.random;
-  D=Object.assign({},MODES[mode],{boat:1});D.speed*=1.15;D.ramp*=1.15;D.oil+=2;S.hp=D.hp;S.dead=false;S.x=isGuest?6:-6;
-  mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true,dying:false,ts:0,at:performance.now(),vx:0,vz:0,vh:0};
+  mate=null;coopDeal=m.lore||[];if(isGuest)pal={found:[...(m.have&&m.have.found||[])]};R=seeded(m.seed);reset();R=Math.random;
+  D=Object.assign({},MODES[mode],{boat:1});D.speed*=1.15;D.ramp*=1.15;calm={turn:D.turn,stun:D.stun};S.hp=D.hp;S.dead=false;S.x=isGuest?6:-6;
+  mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true,dying:false,pull:false,angry:false,hp:D.hp,ts:0,at:performance.now(),vx:0,vz:0,vh:0};
   mate.view={x:mate.x,z:mate.z,h:mate.h};saveSim();
   ghost=boat.clone();const lights=[];ghost.traverse(o=>{if(o.isLight)lights.push(o)});lights.forEach(o=>o.parent.remove(o));
   const tag=new T.Mesh(new T.OctahedronGeometry(.8),new T.MeshBasicMaterial({color:0x7ad8ff,fog:false}));tag.position.y=13;ghost.add(tag);world.add(ghost);
+  // the clone carries its own copy of each crack, shown according to your partner's hull
+  ghost.userData.cracks=cracks.map(g=>ghost.children[boat.children.indexOf(g)]);
   // stands in for your own bow lamp while you spectate, since your hidden boat no longer lights the water
   ghost.userData.lamp=new T.PointLight(0xffb060,0,48);ghost.userData.lamp.position.set(0,4,6);ghost.add(ghost.userData.lamp);
   tut=-1;$('tut').style.display='none';$('msg').style.top='';paused=held=false;box.hidden=true;$('over').style.display=$('paused').style.display='none';
-  running=true;fade('in');say(`Co-op: the serpent is faster and beacons need ${D.oil} oil.`)}
-const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe,S.dead&&cut>=0,performance.now()/1000];
-function snapshot(){const h=isles.filter(q=>q.house);return{me:boatState(),b:[beast.position.x,beast.position.z,beast.h,beast.stun,beast.mood],
-  o:oils.map(o=>[o.position.x,o.position.z]),c:h.map(q=>[q.lit,q.crank||0]),oil:S.oil,lit:S.lit,w:[W.p,W.a],t:S.time}}
+  running=true;fade('in');say(`Co-op: the serpent is faster and beacons need oil barrels.`)}
+const boatState=()=>[S.x,S.z,S.h,S.dead,S.safe,S.dead&&cut>=0,performance.now()/1000,S.ev==='pull',S.angry>0,S.hp];
+// endless lighthouses are matched by map square, since each phone loads them in its own order
+const houses=()=>isles.filter(q=>q.house);
+function snapshot(){const h=houses();return{me:boatState(),b:[beast.position.x,beast.position.z,beast.h,beast.stun,beast.mood],
+  o:oils.map(o=>[o.position.x,o.position.z]),cn:cans.map(o=>[o.position.x,o.position.z]),fu:S.fuel,c:h.map((q,i)=>[q.key??i,q.lit,q.crank||0,q.burn]),lk:endless?[...litKeys]:0,k:[S.clock,S.held],oil:S.oil,lit:S.lit,w:[W.p,W.a],t:S.time}}
 function receive(m){
   if(m.start){begin(m,true);return}
   if(!coop)return;
   if(loreMsg(m))return;
   if(m.lured){if(!guest)setMood('hunt',14);return}
-  if(m.burn){S.oil=Math.max(0,S.oil-1);return}
-  if(m.end!==undefined){if(!(m.end&&winQ))finish(m.end);return}
+  if(m.burn){S.fuel=Math.max(0,S.fuel-.5);return}
+  if(m.end!==undefined){if(!(m.end&&(winQ||sunrise)))finish(m.end);return}
   if(m.win!==undefined){const q=isles.filter(q=>q.house)[m.win];if(!q.lit)light(q);S.lit=7;startWin(q);return}
+  if(m.dawn){S.clock=DAWN;sunUp();return}
+  if(m.pull){if(!guest)summon(mate);return}
   if(m.flare){beast.stun=D.stun;say('Your partner fired a flare.');return}
-  if(m.me){const[x,z,h,dead,safe,dying,ts]=m.me;if(dead&&!mate.dead&&!S.dead)say('Your partner sank!');const dt=ts-mate.ts;if(dt>0&&dt<1){mate.vx=(x-mate.x)/dt;mate.vz=(z-mate.z)/dt;mate.vh=Math.atan2(Math.sin(h-mate.h),Math.cos(h-mate.h))/dt}else mate.vx=mate.vz=mate.vh=0;
-    Object.assign(mate,{x,z,h,dead,safe,dying,ts,at:performance.now()})}
+  if(m.me){const[x,z,h,dead,safe,dying,ts,pull,angry,hp]=m.me;if(dead&&!mate.dead&&!S.dead)say('Your partner sank!');const dt=ts-mate.ts;if(dt>0&&dt<1){mate.vx=(x-mate.x)/dt;mate.vz=(z-mate.z)/dt;mate.vh=Math.atan2(Math.sin(h-mate.h),Math.cos(h-mate.h))/dt}else mate.vx=mate.vz=mate.vh=0;
+    Object.assign(mate,{x,z,h,dead,safe,dying,ts,pull,angry,hp,at:performance.now()})}
   if(!m.b||!guest)return;
-  mate.beast=m.b;beast.stun=m.b[3];beast.mood=m.b[4];m.o.forEach((p,i)=>{oils[i].position.x=p[0];oils[i].position.z=p[1]});
+  mate.beast=m.b;beast.stun=m.b[3];beast.mood=m.b[4];S.fuel=m.fu;m.cn.forEach((p,i)=>{cans[i].position.x=p[0];cans[i].position.z=p[1]});m.o.forEach((p,i)=>{oils[i].position.x=p[0];oils[i].position.z=p[1]});
   if(m.oil>S.oil)tone(660,.25,.2);S.oil=m.oil;S.lit=m.lit;S.time=m.t;W.p=m.w[0];W.a=m.w[1];
-  isles.filter(q=>q.house).forEach((q,i)=>{const[lit,crank]=m.c[i];if(!lit&&!S.dead&&crank>q.crank&&q.spot&&Math.hypot(S.x-q.spot.g.position.x,S.z-q.spot.g.position.z)<4.5)say('Cranking the lantern. Hold on.');q.crank=crank;if(q.spot){q.spot.g.visible=!lit;q.spot.fill.scale.setScalar(Math.max(.01,Math.min(1,crank/3)))}
-    if(lit&&!q.lit){light(q);if(!S.dead){S.hp=Math.min(D.hp,S.hp+1);showCracks()}say(`Beacon lit, ${m.lit} of 7.`)}})}
-function sink(){if(open_==='note')hide();if(S.dead)return;S.dead=true;S.hp=0;crunch();send({me:boatState()});say('You sank. Spectating your partner.')}
+  if(D.dawn)[S.clock,S.held]=m.k;
+  const heal=()=>{if(!S.dead){S.hp=Math.min(D.hp,S.hp+1);showCracks()}say(endless?`Lighthouse ${m.lit-1} lit.`:`Beacon lit, ${m.lit} of 7.`)};
+  if(m.lk)for(const k of m.lk)if(!litKeys.has(k)){litKeys.add(k);heal()}
+  const sent=new Map(m.c.map(c=>[c[0],c]));
+  houses().forEach((q,i)=>{const c=sent.get(q.key??i);if(!c)return;const[,lit,crank,left]=c;if(!lit&&!S.dead&&crank>q.crank&&q.spot&&Math.hypot(S.x-q.spot.g.position.x,S.z-q.spot.g.position.z)<4.5)say('Cranking the lantern. Hold on.');q.crank=crank;
+    if(!lit&&q.lit){snuff(q);say('A lighthouse has burned out.')}
+    if(q.spot){q.spot.g.visible=!lit;q.spot.fill.scale.setScalar(Math.max(.01,Math.min(1,crank/3)))}
+    if(lit&&!q.lit){light(q);if(!endless)heal()}
+    if(lit&&left!=null)q.burn=left})}
+function sink(){if(open_==='note')hide();if(S.dead)return;S.dead=true;S.hp=0;stopWraiths();S.angry=0;crunch();send({me:boatState()});say('You sank. Spectating your partner.')}
 function finish(won){if(!coop)return;if(held)setPause(false);clearCut();if(!guest)send({end:won});const c=peer;coop=guest=false;peer=conn=null;setTimeout(()=>c&&c.destroy(),1500);
-  base.end(won);$('story').textContent=won?'Co-op victory! Both crews brought all seven beacons back.':'Both boats were lost.';status('Host a new room to play again.')}
+  base.end(won);$('story').textContent=(endless?`Both boats were lost. You survived ${clock2(S.time)} and lit ${S.lit-1} lighthouse${S.lit===2?'':'s'}.`:
+    D.dawn?(won?'Co-op victory! The sun is up and the Maw burned.':'Both boats were lost before sunrise.'):
+    won?'Co-op victory! Both crews brought all seven beacons back.':'Both boats were lost.')+` (${D.name})`;status('Host a new room to play again.')}
 // each phone plays its own death scene; the match carries on underneath
 function die(scene){if(S.dead)return;scene();sink();running=true}
 startCrash=q=>coop?die(()=>base.startCrash(q)):base.startCrash(q);
 startCut=()=>coop?die(()=>base.startCut()):base.startCut();
 startWin=q=>{if(coop){if(!guest)send({win:isles.filter(q=>q.house).indexOf(q)});if(cut>=0){clearCut();restoreSim()}winQ=q}base.startWin(q)};
-end=won=>{if(!coop)return base.end(won);if(winQ){finish(true);return}clearCut();restoreSim()};
-flare=()=>{const ready=running&&!paused&&S.cool<=0;if(coop&&S.dead)return;base.flare();if(ready&&guest)send({flare:1})};
+startDoom=type=>coop?die(()=>base.startDoom(type)):base.startDoom(type);
+sunUp=()=>{if(!coop)return base.sunUp();if(!guest)send({dawn:1});if(cut>=0){clearCut();restoreSim()}sunrise=true;base.sunUp()};
+end=won=>{if(!coop)return base.end(won);if(winQ||sunrise){finish(true);return}clearCut();restoreSim()};
+flare=()=>{const ready=running&&!paused&&S.cool<=0&&S.fuel>=.5;if(coop&&S.dead)return;base.flare();if(ready&&guest)send({flare:1})};
 const soloBoost=boost;boost=()=>{if(coop&&S.dead)return;const was=S.boost;soloBoost();if(guest&&S.boost>was)send({burn:1})};
 $('boost').onpointerdown=()=>boost();
 // guess where the partner is between messages, then ease toward the guess instead of jumping
@@ -1726,8 +1792,8 @@ update=dt=>{
   if(guest){W.t=99;if(mate.beast){const[x,z,h]=mate.beast,p=beast.position;p.x+=(x-p.x)*.3;p.z+=(z-p.z)*.3;beast.h=h}}
   base.update(dt);if(!coop||!running)return;
   saveSim();if(dying){[S.x,S.z,S.h]=at;S.v=0}
-  if(S.dead&&cut<0){spectate();$('stats').innerHTML=`Spectating<br>Oil ${S.oil}<br>Beacons ${S.lit} / 7`}
-  ghost.visible=!mate.dead;ghost.userData.lamp.intensity=S.dead?1.8:0;const v=mate.view;ghost.position.set(v.x,wave(v.x,v.z,S.time)*.7,v.z);ghost.rotation.y=v.h;
+  if(S.dead&&cut<0){spectate();$('stats').innerHTML=`Spectating<br>Oil barrel ${(S.oil||carriedOil?1:0)}/1<br>Fuel ${S.fuel} cans<br>`+(endless?`Lighthouses ${S.lit-1}<br>Time ${clock2(S.time)}`:`Beacons ${S.lit} / 7`+(D.dawn?`<br>Sunrise in ${clock2(Math.ceil(DAWN-S.clock))}`:''))}
+  ghost.visible=!mate.dead;ghost.userData.cracks.forEach((g,i)=>g.visible=i<crackCount(mate.hp));ghost.userData.lamp.intensity=S.dead?1.8:0;const v=mate.view;ghost.position.set(v.x,wave(v.x,v.z,S.time)*.7,v.z);ghost.rotation.y=v.h;
   if(!guest&&S.dead&&mate.dead&&cut<0&&!mate.dying){finish(false);return}
   if(performance.now()-sentAt>50){sentAt=performance.now();send(guest?{me:boatState()}:snapshot())}};
 function coopTarget(me){const p=beast.position,far=b=>Math.hypot(b.x-p.x,b.z-p.z);
@@ -1761,5 +1827,1066 @@ let loading=false;
 for(const id of['go','sandbtn']){const start=$(id).onclick;$(id).onclick=()=>{if(loading)return;loading=true;
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();fade('dip');setTimeout(()=>{loading=false;start()},620)}}
 $('mainbtn').addEventListener('click',()=>fade('dip',true));
+</script>
+<script>
+// ===== open-world exploration: its own voyage type; other modes never enter this code =====
+(()=>{
+const KEY='tide-explore';let save={found:{},items:{},marks:[]};try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+let on=false,foot=false,me,moor,lamp,lit=true,compass=true,sites=[],acts=[],solids=[],near,evT,signal,bob=0,paths;
+// world data: add a row to add an island. [id,name,x,z,radius,type]
+const WORLD=[['haven','Larkspur Holm',0,320,45,'demo'],['cove','Shingle Cove',-310,90,24,'beach'],['teeth','The Teeth',310,-90,26,'rocks'],
+ ['hollow','Hollow Skerry',-150,-310,28,'cave'],['wend','Wendmere',280,200,34,'village'],['far','Far Lamp',-280,-210,26,'light'],['pine','Pinewatch',140,-320,36,'forest']];
+const MODES_IN=['easy','normal','nightmare','endless'];
+const el=(tag,css,p=document.body)=>{const e=p.appendChild(document.createElement(tag));e.style.cssText=css;return e};
+const ui=el('div','display:none;position:fixed;z-index:8;left:0;right:0;top:calc(8px + env(safe-area-inset-top,0px));pointer-events:none;text-align:center;font:16px Georgia,serif;color:#e8f4f2');
+const needle=el('div','position:fixed;font:11px/1.35 Georgia,serif;text-align:center;text-shadow:0 1px 3px #000',ui),bar=el('div','position:fixed;z-index:9;right:16px;bottom:calc(32px + env(safe-area-inset-bottom,0px));width:104px;display:none;flex-direction:column-reverse;gap:10px');
+const btn=(t,f,p=bar)=>{const b=el('button','font:15px Georgia,serif;padding:10px 12px;border-radius:20px;border:1px solid #ffd27a;background:#071a28d0;color:#ffd27a',p);b.textContent=t;b.onclick=()=>{f();b.blur()};return b};
+// tools: push another {name,key,use} to add equipment
+const TOOLS=[{name:'Lantern',key:'KeyL',use:()=>lit=!lit},{name:'Compass',key:'KeyC',use:()=>compass=!compass},{name:'Journal',key:'KeyJ',use:()=>journal()}];
+let tools=true;try{tools=localStorage.getItem('tide-tools')!=='0'}catch(e){}
+const toggle=btn('',()=>{tools=!tools;try{localStorage.setItem('tide-tools',tools?'1':'0')}catch(e){}showTools()});
+const toolBtns=TOOLS.map(t=>btn(t.name,t.use));
+const showTools=()=>{toggle.textContent=tools?'Hide tools':'Tools';for(const b of toolBtns)b.style.display=tools?'':'none'};showTools();
+const actBtn=el('button',btnCss+';display:none;position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:70;white-space:nowrap;pointer-events:auto;touch-action:manipulation',document.body);
+actBtn.onpointerdown=e=>{e.preventDefault();e.stopPropagation()};actBtn.onclick=e=>{e.preventDefault();e.stopPropagation();interact();actBtn.blur()};
+const active=()=>on&&running;
+const found=(id,text)=>{if(save.found[id])return;save.found[id]=text;store();say('Discovered: '+text)};
+const paper=(title,body)=>(paused=true,show('note',`<div style="max-width:340px;margin:20vh auto;padding:22px;background:#e6d5a8;color:#2a1a0e;font:18px/1.45 Georgia,serif"><h3>${title}</h3><p>${body}</p></div>`,[['Close',hide]]));
+function journal(){paper('Explorer’s log',(Object.values(save.found).join('<br>')||'Nothing yet.')+'<br><br>'+Object.entries(save.items).map(([k,n])=>`${k}: ${n}`).join('<br>'))}
+// interaction: anything with a position, a label and an action
+let building;
+const add=(x,z,label,act,r=3)=>{const a={x,z,label,act,r,q:building};acts.push(a);return a};
+// ---- structure detail: real boards, masonry, shingles, frames and hoops, merged into one mesh per part ----
+const jit=(a,b=0,c=0)=>{const v=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return v-Math.floor(v)};
+function parts(){const pos=[],nor=[],col=[];return{
+  add(g,shade=1,x=0,y=0,z=0,rx=0,ry=0,rz=0){if(g.index)g=g.toNonIndexed();g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1)));
+    const p=g.attributes.position,n=g.attributes.normal;for(let i=0;i<p.count;i++){pos.push(p.getX(i),p.getY(i),p.getZ(i));nor.push(n.getX(i),n.getY(i),n.getZ(i));col.push(shade,shade,shade)}},
+  done(){const g=new T.BufferGeometry();for(const[k,a]of[['position',pos],['normal',nor],['color',col]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));return g}}}
+function detailBox({width:w,height:h,depth:d},c){const o=parts(),C=new T.Color(c),lum=(C.r+C.g+C.b)/3,grey=Math.max(C.r,C.g,C.b)-Math.min(C.r,C.g,C.b)<.09;
+  const dims=[w,h,d],big=Math.max(...dims),small=Math.min(...dims);
+  // lay a box by axis: u,v,t are sizes and offsets along the axes U,V,W
+  const lay=(U,V,W,u,v,t,pu,pv,pt,shade)=>{const s=[0,0,0],p=[0,0,0];s[U]=u;s[V]=v;s[W]=t;p[U]=pu;p[V]=pv;p[W]=pt;o.add(chamfer(...s,Math.min(.04,u*.2,v*.2,t*.2)),shade,...p)};
+  // a surface of staggered pieces: courses stack along V, pieces run along U
+  const courses=(U,V,W,row,len,relief)=>{const L=dims[U],H=dims[V],t=dims[W],n=Math.min(14,Math.max(2,Math.round(H/row))),rh=H/n;
+    for(let r=0;r<n;r++){let a=-L/2,k=0;while(a<L/2-.01){let l=len*(.7+jit(r,k,L)*.6);if(!k&&r%2)l*=.5;if(L/2-a-l<len*.35)l=L/2-a;
+      lay(U,V,W,l-.025,rh-.025,t*(1+(jit(k,r,H)-.3)*relief),a+l/2,-H/2+rh*(r+.5),0,.8+jit(r,k,t)*.4);a+=l;k++}}
+    lay(U,V,W,L-.06,H-.06,t*.6,0,0,0,.45)};
+  const thin=dims.indexOf(small),others=[0,1,2].filter(i=>i!==thin),[p,q]=others;
+  if(small<.3&&lum<.13&&h>.5&&h<1.8&&big<2.5){ // window: pane, frame, mullions, sill
+    const U=thin===0?2:0,u=dims[U];lay(U,1,thin,u,h,small*.6,0,0,0,.7);
+    for(const e of[-1,1]){lay(U,1,thin,.13,h+.2,small+.1,e*u/2,0,0,5);lay(U,1,thin,u+.2,.13,small+.1,0,e*h/2,0,5)}
+    lay(U,1,thin,.06,h,small+.04,0,0,0,4);lay(U,1,thin,u,.06,small+.04,0,0,0,4);lay(U,1,thin,u+.4,.1,small+.22,0,-h/2-.1,0,6)}
+  else if(small<=.5&&dims[p]>=1.3&&dims[q]>=1.3){
+    if(thin===1)courses(dims[p]>=dims[q]?p:q,dims[p]>=dims[q]?q:p,1,.42,h>.12?.7:2.4,h>.12?.7:.25);
+    else{const U=thin===0?2:0;
+      if(h>dims[U]*1.15&&dims[U]<=2.6){courses(1,U,thin,.3,9,.2);for(const y of[-.32,.32])lay(U,1,thin,dims[U]-.1,.16,small+.1,0,y*h,0,.6)}
+      else courses(U,1,thin,grey?.48:.34,grey?.95:2.2,grey?.35:.22)}}
+  else if(big<=1.8&&small>=.55&&big/small<1.7){ // crate: panel, frame and braces
+    o.add(chamfer(w*.9,h*.9,d*.9),.95);const e=small*.13;
+    for(let a=0;a<3;a++){const i=(a+1)%3,j=(a+2)%3;for(const x of[-1,1])for(const y of[-1,1])lay(a,i,j,dims[a],e,e,0,x*(dims[i]-e)/2,y*(dims[j]-e)/2,.68)}
+    for(const x of[-1,1]){o.add(chamfer(Math.hypot(w,h)*.82,e,.05),.75,0,0,x*d*.46,0,0,x*Math.atan2(h,w));o.add(chamfer(.05,e,Math.hypot(d,h)*.82),.75,x*w*.46,0,0,x*Math.atan2(h,d))}}
+  else if(big>1.2&&dims.filter(v=>v<.75).length>1){ // timber: segmented beam with capped ends
+    const a=dims.indexOf(big),i=(a+1)%3,j=(a+2)%3,n=Math.min(8,Math.ceil(big/1.3)),l=big/n;
+    for(let k=0;k<n;k++)lay(a,i,j,l-.012,dims[i]*(.94+jit(k,big)*.1),dims[j]*(.94+jit(big,k)*.1),-big/2+l*(k+.5),0,0,.85+jit(k,w,d)*.3);
+    for(const e of[-1,1])lay(a,i,j,.14,dims[i]*1.3,dims[j]*1.3,e*(big/2-.09),0,0,.6)}
+  else o.add(chamfer(w,h,d),1);
+  return o.done()}
+// turned shapes: masonry courses on towers, staves and hoops on barrels, rows of shingles on roofs
+function lathe(profile,n,shade){const o=parts(),g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),n).toNonIndexed();g.computeVertexNormals();
+  const p=g.attributes.position,c=[];for(let i=0;i<p.count;i+=3){let x=0,y=0,z=0;for(let j=0;j<3;j++){x+=p.getX(i+j);y+=p.getY(i+j);z+=p.getZ(i+j)}
+    const k=shade((Math.atan2(x,z)/6.2832+1)%1,y/3);for(let j=0;j<9;j++)c.push(k)}
+  g.setAttribute('color',new T.Float32BufferAttribute(c,3));return g}
+function detail(geo,c){const P=geo.parameters,t=geo.type;if(!P||!gfx.model&&t!=='BoxGeometry')return null;
+  if(t==='BoxGeometry')return detailBox(P,c);
+  if(t==='CylinderGeometry'&&!P.openEnded){const a=P.radiusTop,b=P.radiusBottom,h=P.height,r=Math.max(a,b),n=P.radialSegments,at=f=>b+(a-b)*f;
+    if(n<=4||r<.07)return null;
+    if(r>=1.4&&h>=1){const rows=Math.min(16,Math.max(2,Math.round(h/.5))),m=Math.max(40,n),pr=[[0,-h/2]];
+      for(let i=0;i<rows;i++){const y0=-h/2+h*i/rows,y1=-h/2+h*(i+1)/rows,u=at(i/rows),v=at((i+1)/rows);pr.push([u-.07,y0],[u,y0+.06],[v,y1-.06],[v-.07,y1])}
+      pr.push([0,h/2]);return lathe(pr,m,(ang,y)=>{const row=Math.floor((y*3+h/2)/h*rows);return .84+jit(Math.floor(ang*m/3+(row%2)*.5)%Math.ceil(m/3),row)*.3})}
+    if(r>=.32&&r<1&&h/r>=1.4&&h/r<=4){const pr=[[0,-h/2]];
+      for(const[f,k]of[[0,.9],[.08,.93],[.1,1.02],[.17,1.05],[.19,.99],[.35,1.09],[.5,1.12],[.65,1.09],[.81,.99],[.83,1.05],[.9,1.02],[.92,.93],[1,.9]])pr.push([at(f)*k,h*(f-.5)]);
+      pr.push([at(1)*.8,h/2],[at(1)*.8,h*.45],[0,h*.45]);return lathe(pr,24,(ang,y)=>{const f=Math.abs(y*3/h);return f>.3&&f<.43?.5:.82+jit(Math.floor(ang*12),1)*.35})}
+    if(h>=1.8&&r<.6){const pr=[[0,-h/2],[b*1.35,-h/2],[b*1.35,-h/2+.12],[b,-h/2+.2]];for(let i=1;i<5;i++){const f=i/5;pr.push([at(f),h*(f-.5)])}
+      pr.push([a,h/2-.2],[a*1.3,h/2-.12],[a*1.3,h/2],[0,h/2]);return lathe(pr,14,(ang,y)=>.85+jit(Math.floor(ang*14),2)*.3)}
+    const o=parts(),g=new T.CylinderGeometry(a,b,h,Math.max(n*2,r>3?64:20)).toNonIndexed();o.add(g);return o.done()}
+  if(t==='ConeGeometry'&&!P.openEnded&&P.radius>=1){const R_=P.radius,h=P.height,low=P.radialSegments<=4,m=low?P.radialSegments:36,rows=Math.min(14,Math.max(4,Math.round(Math.hypot(R_,h)/.38))),pr=[[0,-h/2]];
+    for(let i=0;i<rows;i++){const f=i/rows,e=(i+1)/rows;pr.push([R_*(1-f)+.09,h*(f-.5)-.03],[R_*(1-e),h*(e-.5)])}
+    pr.push([0,h/2+.12]);return lathe(pr,m,(ang,y)=>.75+jit(Math.floor(ang*(low?m:18)),Math.floor((y*3+h/2)/h*rows))*.45)}
+  if(t==='DodecahedronGeometry'){const g=new T.IcosahedronGeometry(P.radius,2),p=g.attributes.position,o=parts();
+    for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=.82+jit(Math.round(x*97),Math.round(y*97),Math.round(z*97))*.36;p.setXYZ(i,x*k,y*k,z*k)}
+    g.computeVertexNormals();o.add(g);return o.done()}
+  if(t==='TorusGeometry'){const o=parts();o.add(new T.TorusGeometry(P.radius,P.tube,10,Math.max(32,P.tubularSegments*2),P.arc));return o.done()}
+  return null}
+const M=(g,c,x,y,z,p=world)=>{const d=detail(g,c);return d?mesh(d,mat(c,{vertexColors:true}),x,y,z,p):mesh(g,mat(c),x,y,z,p)};
+// a berry bush: pointed leaves on woody stems, with bunches of glossy fruit that disappear when picked
+function berryBush(q,x,z){const R=rng(Math.round(x*13+z*7)),y=groundAt(q,x,z),o=new T.Object3D(),UPY=new T.Vector3(0,1,0);
+  const bush=new T.Group(),fruit=new T.Group();
+  // a leaf: two halves folded along the midrib, one unit long
+  const leafGeo=new T.BufferGeometry();leafGeo.setAttribute('position',new T.Float32BufferAttribute([
+    0,0,0, -.3,.1,.35, 0,0,1,  0,0,0, 0,0,1, .3,.1,.35,  -.3,.1,.35, -.2,.08,.72, 0,0,1,  .3,.1,.35, 0,0,1, .2,.08,.72],3));leafGeo.computeVertexNormals();
+  const ball=new T.SphereGeometry(1,gfx.model?10:7,gfx.model?7:5),dot=new T.SphereGeometry(1,6,4),stick=new T.CylinderGeometry(.6,1,1,5);
+  const many=(parent,geo,m,list,shadow)=>{const im=new T.InstancedMesh(geo,m,list.length),c=new T.Color();
+    list.forEach((e,i)=>{o.position.set(...e.p);o.scale.set(...e.s);if(e.dir){o.quaternion.setFromUnitVectors(UPY,e.dir)}else o.rotation.set(...(e.rot||[0,0,0]),'YXZ');o.updateMatrix();im.setMatrixAt(i,o.matrix);im.setColorAt(i,c.set(e.c))});
+    geo.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),1.6);im.castShadow=shadow;parent.add(im)};
+  const phong=extra=>new T.MeshPhongMaterial(Object.assign({color:0xffffff},extra));
+  const leaves=[],stems=[],berries=[],glints=[],tips=[];
+  const stem=(a,b,w,c)=>{const d=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]),len=d.length();stems.push({p:[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],s:[w,len,w],dir:d.normalize(),c})};
+  for(let i=0;i<9;i++){const t=i*.7+R()*.5,m=.25+R()*.3;stem([0,0,0],[Math.sin(t)*m,.5+R()*.35,Math.cos(t)*m],.035,0x4a3423)}
+  for(let i=0;i<620;i++){const t=R()*6.283,h=R(),w=(.74-h*h*.44)*(.55+R()*.45);
+    leaves.push({p:[Math.sin(t)*w,.1+h*.82,Math.cos(t)*w],s:[.13+R()*.07,.13,.15+R()*.08],rot:[-.45+R()*.8,t+R()*1.2-.6,R()*.8-.4],c:[0x2f6b32,0x3f8038,0x265a2e,0x4d8c3c][i%4]})}
+  // bunches sit just outside the foliage so they can be seen from any side
+  for(let i=0;i<15;i++){const t=i*2.4+R()*.4,h=.12+(i%5)*.17+R()*.08,w=.83-h*h*.42,cx=Math.sin(t)*w,cz=Math.cos(t)*w,cy=.22+h*.72,ripe=R();
+    stem([cx*.8,cy+.11,cz*.8],[cx,cy+.06,cz],.012,0x5b7a2e);
+    [[0,0,0],[.075,-.02,0],[-.07,-.03,.01],[.01,-.035,.075],[0,-.05,-.07],[.035,-.095,.03],[-.035,-.1,-.02],[0,-.155,.005]].forEach(([dx,dy,dz],n)=>{
+      const k=.047+R()*.012,p=[cx+dx,cy+dy,cz+dz],col=ripe<.15&&n>4?0x7a1238:[0xd11233,0xb80d2c,0xe4223c][n%3];
+      berries.push({p,s:[k,k*1.04,k],c:col});
+      // dark blossom end underneath, and a wet highlight on the outward face
+      tips.push({p:[p[0],p[1]-k,p[2]],s:[k*.24,k*.16,k*.24],c:0x24120c});
+      glints.push({p:[p[0]+Math.sin(t)*k*.78-Math.cos(t)*k*.25,p[1]+k*.55,p[2]+Math.cos(t)*k*.78+Math.sin(t)*k*.25],s:[k*.2,k*.2,k*.2],c:0xffd9de})})}
+  many(bush,leafGeo,phong({side:T.DoubleSide,flatShading:true,shininess:12,specular:0x17301a}),leaves,true);
+  many(bush,stick,phong({specular:0x000000}),stems,true);
+  many(fruit,ball,phong({shininess:90,specular:0x9a7078,emissive:0x2a0308}),berries,true);
+  many(fruit,dot,phong({specular:0x000000}),tips,false);
+  many(fruit,dot.clone(),new T.MeshBasicMaterial({color:0xffffff}),glints,false);
+  for(const g of[bush,fruit]){g.position.set(x,y,z);g.userData.small=true;world.add(g);q.parts.push(g)}
+  return fruit}
+// the visible ground on the game's own islands is uneven, so look straight down to seat a bush on it
+function groundAt(q,x,z){const h=q.y(x,z);if(q.site)return h;
+  const meshes=q.parts.filter(m=>m.isMesh);for(const m of meshes)m.updateMatrixWorld();
+  const hit=new T.Raycaster(new T.Vector3(x,h+1.2,z),new T.Vector3(0,-1,0),0,4).intersectObjects(meshes)[0];return hit?hit.point.y:h}
+// scatter bushes over walkable ground, clear of trunks, paths, the dock and each other
+function bushSpots(q,n){const R=rng(Math.round(q.x*7+q.z*13)+5),spots=[];
+  for(let i=0;i<400&&spots.length<n;i++){const a=R()*6.28,d=q.r*(q.site?.2+R()*.52:.5+R()*.22),px=q.x+Math.sin(a)*d,pz=q.z+Math.cos(a)*d;
+    if((q.keep||[]).some(([a,b,c])=>Math.hypot(px-a,pz-b)<c*.8))continue;
+    if(q.site&&(Math.abs(px-q.x)<3&&pz<q.z||(q.paths||[]).some(([u,v])=>segD(px,pz,u,v)<2.2)))continue;
+    if((q.solids||[]).some(([u,v,w])=>Math.hypot(px-u,pz-v)<w+1)||acts.some(c=>c.q===q&&Math.hypot(px-c.x,pz-c.z)<3.5)||spots.some(([u,v])=>Math.hypot(px-u,pz-v)<4))continue;
+    spots.push([px,pz])}
+  return spots}
+function pickup(q,x,z,kind,color){const id=q.id+kind+Math.round(x)+','+Math.round(z);if(save.found[id]||save.items[id])return;
+  building=q;const berries=kind==='berries';
+  const m=berries?berryBush(q,x,z):kind==='fuel'?makeCan():mesh(new T.OctahedronGeometry(.18),glow(color),x,q.y(x,z)+.5,z,world);if(kind==='fuel'){m.scale.setScalar(.45);m.position.set(x,q.y(x,z)+.32,z)}if(!berries)q.parts.push(m);
+  const a=add(x,z,'Take '+kind,()=>{m.userData.taken=true;m.visible=false;acts.splice(acts.indexOf(a),1);if(berries){leafRustle(.4);tone(320,.09,.12,.05,'sine',560)}save.items[kind]=(save.items[kind]||0)+1;if(kind==='fuel')S.fuel++;store();say('Picked up '+kind)});if(berries)a.bush=true}
+function trees(spots,type){if(!spots.length)return;const F=FLORA[type],lists={};
+  spots.forEach(([x,y,z],i)=>{const k=.8+(i*7%10)/20,name=F.mix[hash(x,z)*F.mix.length|0];(lists[name]=lists[name]||[]).push([x,y,z,k]);solids.push([x,z,.65*k])});
+  for(const name in lists)plant(treeKind(name,F.leaf),lists[name])}
+const segD=(x,z,[ax,az],[bx,bz])=>{const dx=bx-ax,dz=bz-az,k=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));return Math.hypot(x-ax-dx*k,z-az-dz*k)};
+// ---- vegetation: visual only; trunk and rock collisions are unchanged ----
+// tree mix per island (repeat a name to make it more common), then plant density and colors
+const FLORA={demo:{mix:['pine','pine','pine','broad','broad','birch'],leaf:[0x2c6146,0x3b7048,0x4f7a40],bush:1,fern:1,flower:1,reed:.3,petal:[0xe8e2c4,0xe0b450,0x9d8ad0]},
+ beach:{mix:['wind'],leaf:[0x647a42,0x7d8a4a],bush:.35,fern:0,flower:.25,reed:2.4,petal:[0xe8e2c4,0xd99aa8]},
+ rocks:{mix:['snag','snag','snag','wind'],leaf:[0x4c5c4c,0x5d6652],bush:.2,fern:0,flower:0,reed:.5,petal:[0xe8e2c4]},
+ cave:{mix:['snag','wind','pine'],leaf:[0x2e5045,0x3f5f4c],bush:.6,fern:1.3,flower:.15,reed:.4,petal:[0x9fd8c8]},
+ village:{mix:['broad','broad','broad','birch','birch'],leaf:[0x4f8a42,0x6c9444,0x8a9440],bush:1.3,fern:.3,flower:2.2,reed:.4,petal:[0xf0e6d0,0xe8a23c,0xc85a68,0x8c9ee0]},
+ light:{mix:['wind','wind','wind','snag'],leaf:[0x56704a,0x737d4e],bush:.7,fern:0,flower:1,reed:1.2,petal:[0xc98aa8,0xe8e2c4]},
+ forest:{mix:['spruce','spruce','spruce','pine','pine','snag'],leaf:[0x1c4436,0x254f3a,0x33543a],bush:.8,fern:2.2,flower:.1,reed:.2,petal:[0xd8d0f0]}};
+const UP=new T.Vector3(0,1,0);
+// glue simple shapes into one colored mesh, so each plant kind is a single draw call
+function kit(){const pos=[],col=[];
+  const put=(g,color,x,y,z,sx=1,sy=sx,sz=sx,lumpy=0,rx=0,rz=0)=>{const p=(g.index?g.toNonIndexed():g).attributes.position,c=new T.Color(color),o=new T.Object3D(),v=new T.Vector3();o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,0,rz);o.updateMatrix();
+    for(let i=0;i<p.count;i+=3){const shade=.86+hash(i+x*7,y*3+z)*.28;for(let j=i;j<i+3;j++){v.fromBufferAttribute(p,j);if(lumpy)v.multiplyScalar(1+(hash(v.x*5+v.z*9,v.y*7)-.5)*lumpy);v.applyMatrix4(o.matrix);pos.push(v.x,v.y,v.z);col.push(c.r*shade,c.g*shade,c.b*shade)}}};
+  const geo=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return g};
+  return{put,geo}}
+function plant(geo,list,tint=true,small=false){if(!list.length)return;const m=new T.InstancedMesh(geo,mat(0xffffff,{vertexColors:true,side:T.DoubleSide}),list.length),o=new T.Object3D(),c=new T.Color();
+  list.forEach(([x,y,z,k],i)=>{o.position.set(x,y,z);o.scale.set(k,k*(.88+hash(x,z)*.26),k);o.rotation.set(0,hash(z,x)*6.28,0);o.updateMatrix();m.setMatrixAt(i,o.matrix);if(tint){const v=.84+hash(x*3,z*3)*.3;m.setColorAt(i,c.setRGB(v*(.96+hash(z,z)*.1),v,v*.94))}});
+  m.userData.small=small;m.frustumCulled=false;world.add(m)}
+function treeKind(name,leaf){const{put,geo}=kit(),L=i=>leaf[i%leaf.length],blob=new T.IcosahedronGeometry(1,0),bark=0x46331f;
+  const trunk=(top,h,c=bark)=>put(new T.CylinderGeometry(top,.65,h,6),c,0,h/2,0);
+  const branch=(y,len,turn,c=bark)=>{const g=new T.CylinderGeometry(.06,.18,len,4);g.translate(0,len/2,0);g.rotateZ(.95);g.rotateY(turn);put(g,c,0,y,0)};
+  if(name==='pine'||name==='spruce'){const tall=name==='spruce',n=tall?6:4;trunk(.3,11);
+    for(let i=0;i<n;i++){const k=i/(n-1),w=(tall?3:4)*(1-k*.66);put(new T.ConeGeometry(1,1,8),L(i),(hash(i,n)-.5)*.5,(tall?7:8)+i*(tall?2.2:2.6),(hash(n,i)-.5)*.5,w,tall?4.4:5,w,.34)}}
+  else if(name==='broad'){trunk(.35,9);for(let i=0;i<3;i++)branch(6+i*.8,3.4,i*2.1);
+    [[0,11.5,0,3.8],[2.4,9.6,.8,2.6],[-2.2,10,1,2.7],[.2,9.8,-2.4,2.4],[.5,14,.4,2.4]].forEach(([x,y,z,s],i)=>put(blob,L(i),x,y,z,s,s*.82,s,.4))}
+  else if(name==='birch'){put(new T.CylinderGeometry(.22,.45,11,6),0xd8d6c8,0,5.5,0);for(let i=0;i<6;i++)put(new T.BoxGeometry(.5,.14,.5),0x3a382f,0,1.2+i*1.5,0,.95-i*.06,1,.95-i*.06);
+    [[0,13,0,2.2],[1.3,11,.5,1.7],[-1.2,10.4,-.6,1.6],[.2,15,-.3,1.4]].forEach(([x,y,z,s],i)=>put(blob,[0x86a04c,0x9aaa52,0x74944a][i%3],x,y,z,s,s*1.15,s,.45))}
+  else if(name==='snag'){trunk(.12,10,0x6b625a);[[4,3.2,.3],[5.8,2.8,2.6],[7.4,2.2,4.5],[8.6,1.6,1.4]].forEach(([y,l,a])=>branch(y,l,a,0x6b625a))}
+  else{trunk(.4,5);put(new T.CylinderGeometry(.22,.42,4.6,5),bark,1,6.8,0,1,1,1,0,0,-.5);branch(5,3,.4);
+    [[2.4,9.3,0,3],[4.3,8.7,.7,2.2],[.9,8.5,-1,1.9],[3,10.4,.3,1.8]].forEach(([x,y,z,s],i)=>put(blob,L(i),x,y,z,s*1.15,s*.5,s,.45))}
+  return geo()}
+function undergrowth(q,rocks,L,R,Q_,off){const{x,z,r,type}=q,F=FLORA[type],kinds={};
+  const make=(name,fn)=>{const k=kit();fn(k.put);kinds[name]=[k.geo(),[]]},blob=new T.IcosahedronGeometry(1,0),cone=new T.ConeGeometry(1,1,4),g=L[0],d=L[1];
+  make('bush',put=>[[0,.3,0,.45],[.35,.22,.1,.32],[-.3,.2,-.15,.34]].forEach(([a,b,c,s],i)=>put(blob,F.leaf[i%F.leaf.length],a,b,c,s,s*.85,s,.55)));
+  make('fern',put=>{for(let i=0;i<8;i++){const a=i*.785,f=new T.BufferGeometry(),s=Math.sin(a),c=Math.cos(a),l=.75+(i%3)*.12;
+      f.setAttribute('position',new T.Float32BufferAttribute([0,0,0, s*l*.5-c*.16,.42,c*l*.5+s*.16, s*l*.5+c*.16,.42,c*l*.5-s*.16, s*l*.5-c*.16,.42,c*l*.5+s*.16, s*l,.2,c*l, s*l*.5+c*.16,.42,c*l*.5-s*.16],3));put(f,i%2?g:d,0,0,0)}});
+  make('reed',put=>{for(let i=0;i<7;i++){const a=i*2.4;put(cone,i%3?0xa9a468:0x7e8a52,Math.sin(a)*.18,.42,Math.cos(a)*.18,.035,.8+(i%3)*.16,.035,0,Math.cos(a)*.3,-Math.sin(a)*.3)}});
+  F.petal.forEach((c,n)=>make('flower'+n,put=>{for(let i=0;i<3;i++){const a=i*2.1+n,px=Math.sin(a)*.2,pz=Math.cos(a)*.2,h=.24+i*.07;put(cone,0x55753f,px,h/2,pz,.025,h,.025);put(new T.OctahedronGeometry(1,0),c,px,h+.02,pz,.055,.045,.055)}}));
+  make('stone',put=>put(new T.DodecahedronGeometry(1,0),L[5],0,.35,0,1,.65,.8,.5));
+  const busy=acts.filter(a=>a.q===q),huts=[];
+  const open=(px,pz)=>!(q.keep||[]).some(([a,b,c])=>Math.hypot(px-a,pz-b)<c*.8)&&!paths.some(([a,b])=>segD(px,pz,a,b)<1.7)&&!busy.some(a=>Math.hypot(a.x-px,a.z-pz)<1.8)&&!huts.some(([a,b])=>Math.abs(px-a)<4.2&&Math.abs(pz-b)<4.2);
+  const add=(name,px,pz,k)=>kinds[name][1].push([px,q.y(px,pz),pz,k]);
+  // loose drifts of one kind each, thinning at their edges
+  const drift=(names,total,lo,hi,size,spread)=>{let left=Math.round(total*Q_);for(let tries=0;left>0&&tries<900;tries++){const a=R()*6.28,m=r*Math.sqrt(lo*lo+R()*(hi*hi-lo*lo)),cx=x+Math.sin(a)*m,cz=z+Math.cos(a)*m,name=names[R()*names.length|0];
+      for(let j=3+R()*7|0;j>0&&left>0;j--){const t=R()*6.28,u=R()*R()*spread,px=cx+Math.sin(t)*u,pz=cz+Math.cos(t)*u,dd=Math.hypot(px-x,pz-z)/r;if(dd<lo||dd>hi||!open(px,pz))continue;add(name,px,pz,size*(1.2-u/spread*.55)*(.75+R()*.5));left--}}};
+  const area=r*r;
+  drift(['bush'],area*.05*F.bush,.1,.77,1,3);drift(['fern'],area*.07*F.fern,.1,.77,1,3);
+  drift(F.petal.map((_,n)=>'flower'+n),area*.07*F.flower,.1,.77,1,2.2);drift(['reed'],r*3*F.reed,.77,.9,1,2);
+  drift(['stone'],area*.05,.1,.79,.14,1.4);
+  // growth around trunks and stones at the foot of boulders, inside ground you cannot step on
+  for(const[a,b,s]of solids){if(s<1&&R()<.45&&(F.fern||F.bush)){const t=R()*6.28,px=a+Math.sin(t)*(s+.15),pz=b+Math.cos(t)*(s+.15);if(open(px,pz))add(F.fern&&R()<.6?'fern':'bush',px,pz,.6+R()*.3)}}
+  for(const[a,,b,k]of rocks)for(let i=0;i<5;i++){const t=R()*6.28,m=k*(.75+R()*.25)+.2;add('stone',a+Math.sin(t)*m,b+Math.cos(t)*m,Math.min(.4,k*(.12+R()*.16)))}
+  for(const[geo,list]of Object.values(kinds))plant(geo,list,true,true)}
+// ---- island art: visual only; walk heights and collisions are set elsewhere ----
+// palette per island: grass, deep, dry, sand, wet sand, rock, dark rock, then cover amounts
+const LOOK={demo:[0x3f7050,0x2b5040,0x66784a,0xc9b58a,0x8c7b5c,0x6d747a,0x434950,{tuft:1,bloom:.5,crag:.5}],
+ beach:[0x74804e,0x596b43,0xcdb884,0xe0cd9d,0xa08b66,0x8d8578,0x5f594f,{tuft:.5,bloom:.15,crag:.15,bare:.42}],
+ rocks:[0x596058,0x454b4a,0x73777a,0xa39a86,0x6c675c,0x6a7178,0x363c43,{tuft:.25,bloom:0,crag:1.6,spire:2.4,bare:.3}],
+ cave:[0x3d5c4b,0x283f38,0x59645c,0xa89c7e,0x6e6652,0x525a62,0x2f353d,{tuft:.6,bloom:.1,crag:1.1}],
+ village:[0x55804a,0x3a6040,0x99894f,0xcdb787,0x917d59,0x7a7a72,0x4d4f4a,{tuft:1.2,bloom:1.6,crag:.35}],
+ light:[0x6c7c5a,0x4c604a,0x9c9268,0xc7bb9a,0x877d67,0x848b91,0x51585f,{tuft:1,bloom:.7,crag:1}],
+ forest:[0x2f5a40,0x1d3d31,0x665a3c,0xbfaa80,0x7f6e50,0x626a68,0x39403f,{tuft:.9,bloom:.2,crag:.5}]};
+const hash=(a,b)=>{const n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)};
+const vnoise=(x,z)=>{const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,s=u*u*(3-2*u),t=v*v*(3-2*v),l=(a,b,k)=>a+(b-a)*k;return l(l(hash(i,j),hash(i+1,j),s),l(hash(i,j+1),hash(i+1,j+1),s),t)};
+const fbm=(x,z)=>vnoise(x,z)*.57+vnoise(x*2.3+11,z*2.3-7)*.29+vnoise(x*5.1-3,z*5.1+19)*.14;
+const blend=(a,b,k)=>a.clone().lerp(b,Math.max(0,Math.min(1,k)));
+function facets(pos,col){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return mesh(g,mat(0xffffff,{vertexColors:true}),0,0,0,world)}
+function dress(q,rocks){const{x,z,r,type}=q,L=LOOK[type],o=L[7],[grass,deep,dry,sand,wet,stone,dark]=L.slice(0,7).map(c=>new T.Color(c)),R=rng(Math.round(x*31+z)),Q_=[.4,.7,1][gfx.model],off=R()*90;
+  const onPath=(px,pz,m)=>paths.some(([a,b])=>segD(px,pz,a,b)<m);
+  const shade=(px,pz,y)=>{const d=Math.hypot(px-x,pz-z)/r,edge=d+(fbm(px*.11+off,pz*.11)-.5)*.2;let c;
+    if(y<.55)c=blend(wet,dark,(.1-y)*1.2);
+    else if(edge>.79){c=blend(wet,sand,(y-.55)*1.3+(vnoise(px*.5,pz*.5)-.5)*.5);if(fbm(px*.16-off,pz*.16)>.66)c=blend(c,stone,.75)}
+    else{c=blend(deep,grass,(fbm(px*.09+off,pz*.09+4)-.3)*2.6);c=blend(c,dry,(fbm(px*.17-9,pz*.17+off)-.52)*4);
+      if(o.bare&&fbm(px*.07+31,pz*.07)>1-o.bare-.1)c=blend(type==='rocks'?stone:sand,c,vnoise(px,pz)*.4);
+      if(fbm(px*.13+57,pz*.13-off)>.68)c=blend(c,stone,.55);
+      // painted rises: light on one flank, shade on the other
+      c.multiplyScalar(1+Math.max(-.16,Math.min(.16,(fbm(px*.08,pz*.08+off)-fbm(px*.08+.3,pz*.08+off+.3))*1.3)))}
+    for(const[a,b,s]of solids){const k=Math.hypot(px-a,pz-b);if(k<s+1.8)c.multiplyScalar(.72+.28*Math.max(0,k-s)/1.8)}
+    return c.multiplyScalar(.93+hash(px,pz)*.14)};
+  // ground: same profile as q.y, with an irregular coastline past the walking edge
+  const inner=Math.ceil(r*.8/(2.2-Q_)),ds=[...Array(inner+1)].map((_,i)=>.8*i/inner).concat(.825,.85,.875,.9,.925,.95,.98,1.015,1.06),seg_=Math.round(50+70*Q_),pos=[],col=[];
+  const pt=(i,j)=>{j%=seg_;let d=ds[i];const a=j/seg_*Math.PI*2,y=d<=.8?2:d<=.95?2-(d-.8)/.15*1.4:.6-(d-.95)/.1*2;
+    if(d>1)d+=(fbm(j*.23+off,i)-.5)*.11;const jt=i>0&&i<inner?(hash(i,j+off)-.5)*.6:0,px=x+Math.sin(a+jt/seg_*4)*d*r,pz=z+Math.cos(a+jt/seg_*4)*d*r;
+    return[px,d<.79&&i?y+(vnoise(px*.6,pz*.6)-.5)*.05:y,pz]};
+  const tri=(...v)=>{const c=shade((v[0][0]+v[1][0]+v[2][0])/3,(v[0][2]+v[1][2]+v[2][2])/3,(v[0][1]+v[1][1]+v[2][1])/3);for(const p of v){pos.push(...p);col.push(c.r,c.g,c.b)}};
+  for(let i=0;i<ds.length-1;i++)for(let j=0;j<seg_;j++){tri(pt(i,j),pt(i+1,j),pt(i+1,j+1));if(i)tri(pt(i,j),pt(i+1,j+1),pt(i,j+1))}
+  facets(pos,col);
+  // rocks and shoreline cliffs share one lumpy, mossy mesh
+  const src=new T.IcosahedronGeometry(1,1).attributes.position,rp=[],rc=[];
+  const rock=(cx,cy,cz,k,tall=.85,moss=true)=>{const turn=R()*6.28,sn=Math.sin(turn),cs=Math.cos(turn),sd=R()*50,tone_=.85+R()*.3;
+    for(let i=0;i<src.count;i+=3){const v=[0,1,2].map(n=>{const a=src.getX(i+n),b=src.getY(i+n),c=src.getZ(i+n),m=k*(.76+hash(a*3+b*7+sd,c*5)*.34);return[cx+(a*cs+c*sn)*m,cy+b*m*tall,cz+(c*cs-a*sn)*m]});
+      const h=((v[0][1]+v[1][1]+v[2][1])/3-cy)/(k*tall);let c=blend(dark,stone,h*.7+.55+(R()-.5)*.35);if(moss&&h>.55&&R()<.6)c=blend(c,grass,.7);c.multiplyScalar(tone_);
+      for(const p of v){rp.push(...p);rc.push(c.r,c.g,c.b)}}};
+  for(const[px,py,pz,k]of rocks)rock(px,py,pz,k);
+  for(let i=0,n=Math.round(r*2.2*o.crag);i<n;i++){const a=R()*6.28;if(fbm(Math.sin(a)*3+off,Math.cos(a)*3)<.47)continue;
+    const k=.5+R()*R()*1.7,d=r*1.02+k+R()*2,px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d;if(Math.abs(px-x)<7&&pz<z||type==='beach'&&px>x+14&&Math.abs(pz-z-PIER.z)<4)continue;
+    rock(px,R()*.6-.2,pz,k,o.spire&&R()<.4?o.spire:.7+R()*.7,false)}
+  for(let i=0;i<r*2*Q_;i++){const a=R()*6.28,d=r*(.82+R()*.15),px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d;if(Math.abs(px-x)<3&&pz<z||type==='beach'&&px>x+14&&Math.abs(pz-z-PIER.z)<2.5)continue;rock(px,q.y(px,pz),pz,.1+R()*R()*.28,.6,false)}
+  facets(rp,rc);
+  // grass clumps and flowers: ankle high, grouped in patches
+  const scatter=(geo,color,n,lift,size)=>{const m=new T.InstancedMesh(geo,mat(color),Math.max(1,Math.round(n))),d_=new T.Object3D();let c=0;
+    for(let i=0;i<n*5&&c<m.count;i++){const a=R()*6.28,d=Math.sqrt(R())*r*.79,px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d;
+      if(fbm(px*.14+color%13,pz*.14+off)<.52||onPath(px,pz,1.6)||(q.keep||[]).some(([a,b,,d])=>Math.hypot(px-a,pz-b)<d))continue;
+      for(let j=0;j<3&&c<m.count;j++){const ox=px+R()-.5,oz=pz+R()-.5,k=size*(.6+R()*.8);d_.position.set(ox,2+lift*k,oz);d_.scale.setScalar(k);d_.rotation.set((R()-.5)*.4,R()*6.28,(R()-.5)*.4);d_.updateMatrix();m.setMatrixAt(c++,d_.matrix)}}
+    m.count=c;m.userData.small=true;m.frustumCulled=false;world.add(m)};
+  const blade=new T.ConeGeometry(.055,.46,3),n=r*r*.22*Q_*o.tuft;
+  scatter(blade,grass.clone().multiplyScalar(.95).getHex(),n*1.5,.22,1);scatter(blade,dry.clone().multiplyScalar(.8).getHex(),n*.6,.22,.85);
+  undergrowth(q,rocks,L,R,Q_,off)}
+// ---- Wendmere: the abandoned village. offsets from the island's centre ----
+// [x, z, direction the door faces, width, depth, wall colour, roof colour]
+const HOMES=[[-13,-7,'e',7,6,0x6b5540,0x4a3a36],[13,-7,'w',7,6,0x5a4634,0x3d4a42],[-14,10,'e',7,6,0x75604a,0x54392c],[14,10,'w',7,6,0x625244,0x3a3a44],[0,18,'s',10,7,0x4c3b2c,0x33302c]];
+const TURN={s:0,w:Math.PI/2,n:Math.PI,e:-Math.PI/2};
+function house(q,[ox,oz,face,w,d,wall,roof],n){const x=q.x+ox,z=q.z+oz,y=q.y(x,z),a=TURN[face],c=Math.round(Math.cos(a)),sn=Math.round(Math.sin(a));
+  const g=new T.Group(),at=(u,v)=>[x+u*c+v*sn,z-u*sn+v*c],hw=w/2,hd=d/2,store=n===4,dw=store?3:2;g.position.set(x,y,z);g.rotation.y=a;world.add(g);
+  const box=(bw,bh,bd,col,u,h,v)=>M(new T.BoxGeometry(bw,bh,bd),col,u,h,v,g),block=(u,v,r=.35)=>{const s=[...at(u,v),r];solids.push(s);return s};
+  const side=(w-dw)/2;
+  for(const[u,v,bw,bd]of[[-hw,0,.4,d],[hw,0,.4,d],[0,hd,w,.4],[-(dw+side)/2,-hd,side,.4],[(dw+side)/2,-hd,side,.4]]){box(bw,3,bd,wall,u,1.5,v);
+    for(let k=-Math.max(bw,bd)/2;k<=Math.max(bw,bd)/2;k+=.6)block(u+(bw>bd?k:0),v+(bd>bw?k:0))}
+  box(dw,.4,.45,0x3a2a1e,0,2.8,-hd);box(w,.08,d,0x4a3a2a,0,.06,0);
+  for(const u of[-hw,hw])for(const v of[-hd,hd])box(.55,3.1,.55,0x3a2a1e,u,1.55,v);
+  // gabled roof; the third house has lost half of it
+  const gable=new T.Shape();gable.moveTo(-hw,0);gable.lineTo(hw,0);gable.lineTo(0,2);
+  for(const v of[-hd-.15,hd-.15])M(new T.ExtrudeGeometry(gable,{depth:.3,bevelEnabled:false}),wall,0,3,v,g);
+  const run=hw+.5,len=Math.hypot(run,2.2),tilt=Math.atan2(2.2,run);
+  for(const e of n===2?[-1]:[-1,1])box(len,.2,d+.8,roof,e*run/2,4.05,0).rotation.z=-e*tilt;
+  if(n===2){for(const v of[-2,0,2])box(len,.15,.2,0x3a2a1e,run/2,4,v).rotation.z=-tilt;box(2.6,.15,.5,roof,hw+1.3,.15,.5).rotation.y=.5}
+  // boarded windows
+  for(const e of[-1,1]){box(.12,1.1,1.5,0x141a1c,e*(hw+.2),1.7,0);for(const t of[-.5,.45])box(.1,.22,1.9,0x8a6c48,e*(hw+.3),1.7+t*.6,0).rotation.x=t*.45}
+  if(store){ // crates, barrels and a sign
+    for(const[u,v,h]of[[-3.6,2.2,0],[-2.3,2.4,0],[-3.4,2.3,1.2],[-3.7,.8,0]]){box(1.2,1.2,1.2,0x8a6a42,u,.6+h,v);if(!h)block(u,v,.7)}
+    for(const[u,v]of[[3.7,2.3],[3.8,.9],[2.5,2.5]]){M(cyl(.55,.55,1.4),0x6b4a2c,u,.7,v,g);block(u,v,.6)}
+    box(3,.8,.15,0x8a6c48,0,3.35,-hd-.3).rotation.z=.05}
+  else{box(1.6,.15,1,0x6b4a2c,-1.6,1,1.6);box(.2,1,.2,0x3a2a1e,-1.6,.5,1.6);block(-1.6,1.6,.7);box(1.1,.4,2.2,0x5c5a50,hw-1,.25,1.4);block(hw-1,1.4,.7)}
+  const door=box(dw,2.6,.2,0x8a4f2d,0,1.3,-hd),shut=(store?[-1,-.4,.2,.8,1.1]:[-.6,0,.6]).map(u=>[...at(u,-hd),.55]),mid=at(0,-hd);
+  let open=false;const set=v=>{open=v;door.position.x=v?dw-.05:0;door.position.z=v?-hd-.22:-hd;
+    for(const s of shut){const i=solids.indexOf(s);if(v&&i>=0)solids.splice(i,1);else if(!v&&i<0)solids.push(s)}};
+  set(n===2);
+  const act=add(mid[0],mid[1],open?'Close door':'Open door',()=>{set(!open);act.label=open?'Close door':'Open door'});
+  if(n===0||store)pickup(q,...at(0,1),'fuel')}
+function village(q){const{x,z,r}=q,P=(u,v)=>[x+u,z+v];
+  HOMES.forEach((h,n)=>house(q,h,n));
+  // meeting area: packed earth, an old well, benches and a notice board
+  M(new T.CylinderGeometry(6.5,6.5,.06,24),0x8f7d5c,x,2.04,z);
+  M(cyl(1.3,1.45,1,10),0x6f706a,x,2.5,z);M(cyl(1,1,.06,10),0x0c1416,x,3.02,z);solids.push([x,z,1.5]);
+  for(const e of[-1.2,1.2])M(new T.BoxGeometry(.2,2.6,.2),0x4a2f1c,x+e,3.3,z);
+  M(new T.BoxGeometry(3,.2,.9),0x4a3a36,x,4.65,z).rotation.z=.06;
+  for(const[u,v,a]of[[-4,2.5,1],[4,2.5,-1],[3.6,-3.4,.8]]){const b=M(new T.BoxGeometry(2.4,.3,.7),0x6b4a2c,x+u,2.4,z+v);b.rotation.y=a;
+    for(const k of[-.7,0,.7])solids.push([x+u+Math.cos(a)*k,z+v-Math.sin(a)*k,.4])}
+  M(new T.BoxGeometry(1.8,1.2,.15),0x8a6c48,x-3.5,3.4,z-4);M(new T.BoxGeometry(.2,1.6,.2),0x4a2f1c,x-3.5,2.7,z-4);solids.push([x-3.5,z-4,.6]);
+  // lantern posts; only a few still burn
+  [[2,-27,1],[-2,-19,0],[2,-11,0],[-7,-3,1],[7,-3,0],[-7,7,0],[7,7,1],[2,11,0],[-5,-5.5,0]].forEach(([u,v,lit])=>{const[px,pz]=P(u,v),h=q.y(px,pz);
+    M(cyl(.12,.16,3,6),0x3a2a1e,px,h+1.5,pz);M(new T.BoxGeometry(.6,.12,.6),0x222a2c,px,h+3.45,pz);
+    if(lit)mesh(new T.BoxGeometry(.36,.44,.36),glow(0xffd27a),px,h+3.15,pz,world);else M(new T.BoxGeometry(.36,.44,.36),0x2a3436,px,h+3.15,pz);solids.push([px,pz,.25])});
+  jetty(q)}
+function jetty(q){const{x,z,r}=q;
+  // the old dock: mooring posts, a lantern at its end and a half-sunk rowboat
+  const end=z-r-6.4;
+  for(const e of[-1.5,1.5])for(const v of[0,4,8])M(cyl(.16,.18,1.8,6),0x3a2a1e,x+e,1.3,end+v);
+  mesh(new T.BoxGeometry(.3,.36,.3),glow(0xffd27a),x+1.5,2.4,end,world);
+  const boat=new T.Group();boat.position.set(x-3.4,.3,end+2);boat.rotation.set(0,.3,.22);world.add(boat);
+  for(const[w,h,d,u,v]of[[1.6,.2,3.4,0,0],[.2,.7,3.4,-.8,0],[.2,.7,3.4,.8,0],[1.6,.7,.2,0,-1.7],[1.6,.7,.2,0,1.7]])M(new T.BoxGeometry(w,h,d),0x54402e,u,h>.5?.3:0,v,boat)}
+// ---- Far Lamp: the light station. offsets from the island's centre ----
+const STATION=[[-12,0,'e',7,6,0xb9ae98,0x7a3b32],[12,0,'w',9,7,0x6e6a62,0x2f3538]];
+function station(q){const{x,z}=q,lz=z+9;
+  house(q,STATION[0],1);house(q,STATION[1],4);
+  const tube=(a,b,h,col,y,n=16,px=x,pz=lz)=>M(cyl(a,b,h,n),col,px,y,pz);
+  tube(4.2,4.6,1.2,0x6d747a,2.6);
+  // shaft: the top piece is its own group, hidden while you stand in the lantern room
+  const H=15.5/3;[[3.3,2.95],[2.95,2.65],[2.65,2.4]].forEach(([b,t],i)=>tube(t,b,H,i%2?0x9e3b32:0xe8e4d8,3.2+H*(i+.5)));
+  const top=new T.Group();world.add(top);
+  const up=(g,m,px,py,pz)=>mesh(g,m,px,py,pz,top),tm=(a,b,h,col,y,n=16)=>up(cyl(a,b,h,n),mat(col),x,y,lz);
+  tm(2,2.4,8.5,0x9e3b32,22.95);tm(3.2,2.6,.6,0x2f3538,27.5);
+  for(let i=0;i<12;i++){const a=i*.524;up(new T.BoxGeometry(.12,1.1,.12),mat(0x22282c),x+Math.sin(a)*3,28.3,lz+Math.cos(a)*3)}
+  up(new T.TorusGeometry(3,.08,5,24),mat(0x22282c),x,28.85,lz).rotation.x=Math.PI/2;
+  up(cyl(1.6,1.6,2.6,8),glow(0x8fb4c4),x,29.1,lz);
+  for(let i=0;i<8;i++){const a=i*.785;up(new T.BoxGeometry(.18,2.6,.18),mat(0x22282c),x+Math.sin(a)*1.65,29.1,lz+Math.cos(a)*1.65)}
+  tm(.15,2.3,2.2,0x7a3b32,31.5);tm(.08,.08,1.6,0x22282c,33.2,5);
+  up(new T.BoxGeometry(.7,1,.3),mat(0x182024),x,21,lz-2.25);
+  for(const h of[9,15])M(new T.BoxGeometry(.7,1,.5),0x182024,x,h,lz-3.1+(h-3.2)*.058);
+  // entrance porch built into the tower wall, with a hinged door
+  M(new T.BoxGeometry(2.8,3.4,1.9),0x6d747a,x,3.7,lz-3.6);M(new T.BoxGeometry(3.2,.3,2.2),0x2f3538,x,5.5,lz-3.65);
+  M(new T.BoxGeometry(1.8,2.8,.08),0x07090a,x,3.4,lz-4.57);M(new T.BoxGeometry(2.4,.12,.9),0x7a7a72,x,2.06,lz-5);
+  const hinge=new T.Group();hinge.position.set(x-.9,3.4,lz-4.66);world.add(hinge);
+  M(new T.BoxGeometry(1.8,2.8,.12),0x6b4228,.9,0,0,hinge);M(new T.BoxGeometry(.16,.16,.14),0xc9a46a,1.55,0,-.1,hinge);
+  solids.push([x,lz,4.6]);
+  const inside_={x,z:lz,page:null,lamp:top,halo:null,parts:[]};let open=false;
+  const door=add(x,lz-5.4,'Open tower door',()=>{
+    if(!open){open=true;hinge.rotation.y=1.9;door.label='Enter lighthouse';creakWood();found('farlamp','The cold lamp at Far Lamp')}
+    else if(coop)say('The stairs are too narrow for two tonight.');else enterTower(inside_)},3.5);
+  // supply crates
+  for(const[u,v,h,k]of[[6,-10,0,1.3],[7.5,-10.3,0,1.2],[6.7,-10.1,1.3,1],[8.6,-8.8,0,.9]]){M(new T.BoxGeometry(k,k,k),0x8a6a42,x+u,2+h+k/2,z+v).rotation.y=u*.3;
+    M(new T.BoxGeometry(k+.04,.12,k+.04),0x4a2f1c,x+u,2+h+k/2,z+v).rotation.y=u*.3;if(!h)solids.push([x+u,z+v,k*.65])}
+  // oil drums beside the store
+  for(const[u,v]of[[10,6],[11.3,6.2],[12.6,5.8]]){tube(.6,.6,1.5,0x3d5a52,2.75,10,x+u,z+v);for(const h of[2.4,3.1])tube(.63,.63,.1,0x22282c,h,10,x+u,z+v);solids.push([x+u,z+v,.65])}
+  // workbench with tools and a spare lens
+  M(new T.BoxGeometry(2.6,.18,1.1),0x6b4a2c,x-7,3,z-10);for(const e of[-1.1,1.1]){M(new T.BoxGeometry(.18,1,.9),0x4a2f1c,x-7+e,2.5,z-10);solids.push([x-7+e*.7,z-10,.65])}
+  M(new T.BoxGeometry(.7,.12,.14),0x8d9498,x-7.6,3.15,z-10).rotation.y=.5;M(new T.BoxGeometry(.5,.3,.35),0x9e3b32,x-6.9,3.25,z-10.1);
+  mesh(new T.OctahedronGeometry(.35),glow(0xbfe0ea),x-6.1,3.45,z-10,world);
+  // rope coil, ladder and handcart
+  const coil=mesh(new T.TorusGeometry(.55,.18,6,14),mat(0xb09a6a),x-5,2.2,z-8.5,world);coil.rotation.x=Math.PI/2;
+  const ladder=new T.Group();ladder.position.set(x+4.7,2,lz-1);ladder.rotation.z=.25;world.add(ladder);
+  for(const v of[-.4,.4])M(new T.BoxGeometry(.12,6,.12),0x6b4a2c,0,3,v,ladder);for(let h=.6;h<6;h+=.7)M(new T.BoxGeometry(.1,.1,.8),0x6b4a2c,0,h,0,ladder);solids.push([x+4.7,lz-1,.5]);
+  M(new T.BoxGeometry(1.5,.6,2),0x54402e,x+5,2.7,z-4.5);for(const e of[-.9,.9]){const w=mesh(cyl(.55,.55,.16,10),mat(0x2a2420),x+5+e,2.55,z-4.5,world);w.rotation.z=Math.PI/2}
+  solids.push([x+5,z-4.5,1.1]);
+  jetty(q)}
+// ---- Pinewatch: a ranger post in the deep forest. offsets are from the island's centre ----
+const PINEKEEP=[[-15,-3,6.5,5.2],[15,-5,7,4.2],[-12,14,6.5,4],[0,29,8,6]];
+// the narrow trail: dock to cabin, watchtower, lookout and camp, joined in a loop
+const TRAIL=[[[0,-34.2],[0,-22]],[[0,-22],[-3,-14]],[[-3,-14],[-9,-3]],[[-9,-3],[-11,-3]],[[-9,-3],[-6,5]],[[-6,5],[-10.5,10]],[[-6,5],[1,12]],[[1,12],[-1,17]],[[-1,17],[0,21]],
+  [[-3,-14],[5,-11]],[[5,-11],[11,-6]],[[11,-6],[9,4]],[[9,4],[1,12]]];
+const TOWERH=23,DECKY=4.4;
+function forestPost(q){const g=new T.Group(),X=q.x,Z=q.z,Y=2;
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const rod=(x,y,z,rad,len,c,rx=0,ry=0,rz=0)=>{const o=M(cyl(rad,rad,len,8),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const beam=(a,b,w,c)=>strut([X+a[0],Y+a[1],Z+a[2]],[X+b[0],Y+b[1],Z+b[2]],w,mat(c),g);
+  const block=(x,z,r)=>solids.push([X+x,Z+z,r]);
+  const wall=(x1,z1,x2,z2)=>{const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.5);for(let i=0;i<=n;i++)block(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,.3)};
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>add(X+x,Z+z,label,()=>{found(id,entry);paper(title,text)},r);
+  const logs=0x6a5038,dark=0x3d2e22,old=0x82725c,pale=0x9a9282,iron=0x3a4048,canvas=0x8d8266,green=0x3d5a42,cut=0xc29a66,end=Math.PI/2;
+
+  // ---- the ranger cabin: door faces east, onto the trail ----
+  box(-15,.06,-3,6,.12,6,dark);
+  for(let i=0;i<7;i++){const y=.3+i*.42,c=i%3?logs:old;
+    rod(-18,y,-3,.22,6.5,c,end);rod(-15,y,0,.22,6.5,c,0,0,end);rod(-15,y,-6,.22,6.5,c,0,0,end);
+    for(const z of[-5.05,-.95])rod(-12,y,z,.22,1.9,c,end)}
+  rod(-12,3.1,-3,.24,6.5,dark,end);for(const z of[-4.2,-1.8])box(-12,1.45,z,.4,2.9,.22,dark);
+  box(-11.35,1.3,-4.75,.12,2.6,1.6,old,0,.95);
+  for(const e of[-1,1]){box(-15,4,-3+e*1.7,7.2,.16,3.9,green,e*.5);for(const x of[-18,-12])for(let k=0;k<3;k++)box(x,3.3+k*.34,-3,.16,.36,5.2*(1-k*.3),logs)}
+  rod(-15,4.95,-3,.17,7.4,dark,0,0,end);
+  box(-17.2,3.9,-1.2,.8,2.8,.8,0x5d646c);
+  // porch, sign and a lantern by the door
+  box(-11.1,.1,-3,1.6,.18,4,old);
+  box(-11.82,2.35,-.95,.08,.55,1.3,dark);box(-11.76,2.35,-.95,.04,.16,.9,0xe6d5a8);
+  mesh(new T.BoxGeometry(.24,.34,.24),glow(0xffd27a),X-11.6,Y+2.2,Z-4.75,g);
+  // inside: a cot, a desk with the radio, a shelf and a cold stove
+  box(-16.8,.45,-4.9,2,.3,1,dark);box(-16.8,.66,-4.9,1.9,.16,.9,green);box(-17.55,.8,-4.9,.4,.14,.7,0xd9d2c0);
+  box(-16.4,1,-.7,2.2,.12,.9,logs);for(const x of[-17.4,-15.4])box(x,.5,-.7,.12,1,.8,dark);
+  box(-16.7,1.3,-.65,.75,.45,.4,iron);rod(-17,1.85,-.65,.02,.7,iron);mesh(new T.BoxGeometry(.12,.08,.02),glow(0x7dffa0),X-16.5,Y+1.36,Z-.87,g);
+  box(-15.8,1.08,-.8,.55,.03,.4,0xd9c9a3,0,.25);box(-17.7,2,-3,.35,.1,2.2,logs);for(let i=0;i<4;i++)box(-17.7,2.25,-3.8+i*.55,.25,.4,.3,i%2?canvas:iron);
+  rod(-13.3,.5,-5.2,.4,1,iron);rod(-13.3,2.2,-5.2,.1,2.6,iron);
+  wall(-18,-6,-18,0);wall(-18,0,-12,0);wall(-18,-6,-12,-6);wall(-12,-6,-12,-4.2);wall(-12,-1.8,-12,0);
+  block(-16.8,-4.9,.75);block(-16.8,-.8,.7);block(-15.9,-.8,.7);block(-13.3,-5.2,.45);
+  look(-15.8,-1.8,'Read the ranger log','rangerlog','The ranger’s log','Ranger’s log','Fire watch, day 41. No smoke. Saw a lamp moving out on the water at 3 a.m., with no boat under it. Radioed the mainland. Someone answered in my own voice.',1.6);
+  // chopped wood against the outer wall
+  for(let row=0;row<3;row++)for(let i=0;i<6-row;i++)rod(-17+row*.25+i*.5,.25+row*.42,.75,.23,.9,i%2?logs:dark,end);
+  wall(-17,.75,-14.5,.75);
+
+  // ---- the firepit and abandoned campsite ----
+  for(let i=0;i<10;i++)M(new T.DodecahedronGeometry(.27,0),iron,X+15+Math.sin(i*.628)*1,Y+.17,Z-5+Math.cos(i*.628)*1,g);
+  for(let i=0;i<4;i++)rod(15,.16,-5,.11,1.4,0x1c1714,end,i*.8);
+  for(const[x,z]of[[14.8,-5.1],[15.25,-4.8],[15.05,-5.35]])mesh(new T.OctahedronGeometry(.07),glow(0xff6a1a),X+x,Y+.2,Z+z,g);
+  block(15,-5,1);
+  // a tripod with a blackened pot
+  for(let i=0;i<3;i++){const a=i*2.094;beam([15+Math.sin(a)*1.3,0,-5+Math.cos(a)*1.3],[15,2.1,-5],.08,dark)}
+  rod(15,1.45,-5,.015,1.2,iron);rod(15,.75,-5,.3,.35,0x1c1c20);
+  // log seats
+  for(const[x,z,a]of[[15,-7.4,0],[17.4,-4.6,end]]){rod(x,.35,z,.35,2.4,logs,0,a,end);for(const k of[-.8,0,.8])block(x+Math.cos(a)*k,z-Math.sin(a)*k,.3)}
+  // one tent still standing, one fallen in
+  const tent=(x,z,turn,down)=>{const c=Math.cos(turn),n=Math.sin(turn);
+    for(const e of[-1,1]){const sag=down&&e>0;box(x+c*e*(sag?.9:.65),sag?.28:.82,z-n*e*(sag?.9:.65),sag?1.8:.08,sag?.08:2,2.6,down?canvas:green,0,turn,sag?.15:e*.66)}
+    beam([x+n*1.3,0,z+c*1.3],[x+n*1.3,1.65,z+c*1.3],.08,dark);if(!down)beam([x+n*1.3,1.65,z+c*1.3],[x-n*1.3,1.65,z-c*1.3],.08,dark);block(x,z,1.3)};
+  tent(18.3,-7.6,-.8,false);tent(17.8,-1.2,2.4,true);
+  box(13,.35,-7.6,.6,.7,.45,0x7a3b32,.25,.5);box(12.6,.06,-3,1.7,.1,.7,0x4a5a78,0,.9);box(13.4,.18,-2.2,.45,.36,.45,iron,0,.3,1.2);
+  box(16.2,.12,-3.1,.3,.24,.2,dark,0,.6);box(13.9,.05,-6.6,.45,.02,.6,0xd9c9a3,0,-.4);
+  look(13.6,-5.6,'Search the campsite','pinecamp','The abandoned campsite','A page from a notebook','Third night. Four of us went to bed. At midnight I counted five sleeping bags by the fire. We are leaving at first light. Do not wake anyone to check.',2);
+
+  // ---- the watchtower: tall timber legs, cross bracing, a ladder and a roofed deck ----
+  const tx=-12,tz=14,H=TOWERH,leg=h=>3-h/H*.9;
+  for(const a of[-1,1])for(const b of[-1,1]){beam([tx+a*3,0,tz+b*3],[tx+a*2.1,H,tz+b*2.1],.4,logs);beam([tx+a*2.5,H,tz+b*2.5],[tx+a*2.5,H+3.3,tz+b*2.5],.2,logs);block(tx+a*2.85,tz+b*2.85,.4)}
+  for(let i=0;i<4;i++){const lo=i*H/4,hi=(i+1)*H/4,u=leg(lo),v=leg(hi);
+    for(const e of[-1,1]){beam([tx-u,lo,tz+e*u],[tx+v,hi,tz+e*v],.16,dark);beam([tx+u,lo,tz+e*u],[tx-v,hi,tz+e*v],.16,dark);
+      beam([tx+e*u,lo,tz-u],[tx+e*v,hi,tz+v],.16,dark);beam([tx+e*u,lo,tz+u],[tx+e*v,hi,tz-v],.16,dark);
+      beam([tx-v,hi,tz+e*v],[tx+v,hi,tz+e*v],.22,old);beam([tx+e*v,hi,tz-v],[tx+e*v,hi,tz+v],.22,old)}}
+  for(const e of[-.35,.35])beam([tx+e,0,tz-3.35],[tx+e,H,tz-2.45],.1,old);
+  for(let h=.5;h<H;h+=.55)box(tx,h,tz-3.35+h/H*.9,.8,.07,.1,pale);
+  for(let i=0;i<12;i++)box(tx-2.85+i*.518,H+.1,tz,.49,.2,6.2,i%3?old:logs);
+  for(const e of[-1,1]){for(const y of[.65,1.2]){box(tx,H+y,tz+e*3,6,.12,.14,logs);box(tx+e*3,H+y,tz,.14,.12,6,logs)}
+    for(let k=-2;k<=2;k++){box(tx+k*1.45,H+.65,tz+e*3,.12,1.1,.12,dark);box(tx+e*3,H+.65,tz+k*1.45,.12,1.1,.12,dark)}}
+  M(new T.ConeGeometry(4.8,2,4),green,X+tx,Y+H+4.3,Z+tz,g).rotation.y=end/2;
+  mesh(new T.BoxGeometry(.3,.4,.3),glow(0xffd27a),X+tx,Y+H+3,Z+tz,g);box(tx+2,H+.8,tz+2,.9,1.2,.9,dark);
+  // the deck is its own small walkable place
+  const top={id:'pinetop',name:'the watchtower',x:X+tx,z:Z+tz,r:30,type:'forest',wooden:true,boards:[],solids:[[X+tx+2,Z+tz+2,.55]],
+    y:()=>Y+H+.2,area:(x,z)=>Math.abs(x-X-tx)<2.6&&Math.abs(z-Z-tz)<2.6};
+  const climb=(to,x,z,heading,msg)=>{const from=me.q;fade('dip');creakWood();
+    setTimeout(()=>{if(!foot||!running||me.q!==from)return;me={q:to,x,z,ey:to.y(x,z),amp:0};solids=to.solids;yaw=heading-S.h;high=10;near=null;say(msg)},620)};
+  add(X+tx,Z+tz-4.2,'Climb the watchtower',()=>{found('pinetower','The view from the watchtower');climb(top,X+tx,Z+tz-1,0,'The whole forest lies below you.')},2.4);
+  acts.push({x:X+tx,z:Z+tz-2.2,label:'Climb down',act:()=>climb(q,X+tx,Z+tz-4.3,Math.PI,'Back on the forest floor.'),r:1.7,q:top});
+  acts.push({x:X+tx+1.3,z:Z+tz+1.3,label:'Read the watch book',act:()=>{found('watchbook','The watch book');paper('The watch book','Each entry reads the same: trees, sea, no fire. The last one says: the trees are where I left them. The shoreline is not.')},r:1.5,q:top});
+
+  // ---- the lookout: a railed platform over the sea, up a short flight of steps ----
+  const rise=DECKY-Y;
+  for(let i=0;i<9;i++){const h=(i+1)/9*rise;box(0,h-.08,21.25+i*.5,3.2,.16,.52,i%2?old:logs)}
+  for(let i=0;i<14;i++)box(-3.9+i*.6,rise-.1,29.5,.57,.2,8.4,i%3?old:logs);
+  for(const x of[-3.9,0,3.9])for(const z of[25.6,29.5,33.4]){rod(x,(rise-4)/2,z,.2,rise+4,dark)}
+  for(const e of[-1,1]){beam([e*3.9,0,25.6],[e*3.9,rise-.2,33.4],.16,dark);
+    for(const h of[.6,1.1]){box(e*4.2,rise+h,29.5,.14,.12,8.4,logs);box(e*2.9,rise+h,25.3,2.6,.12,.14,logs);beam([e*1.7,h,21],[e*1.7,rise+h,25.3],.12,logs)}
+    for(let k=0;k<6;k++)box(e*4.2,rise+.55,25.3+k*1.68,.14,1.1,.14,dark);
+    box(e*1.7,rise+.55,25.3,.16,1.1,.16,dark);box(e*1.7,.55,21,.16,1.1,.16,dark)}
+  for(const h of[.6,1.1])box(0,rise+h,33.7,8.4,.12,.14,logs);for(let k=0;k<6;k++)box(-4.2+k*1.68,rise+.55,33.7,.14,1.1,.14,dark);
+  // a bench and a brass spyglass on a stand
+  box(-2.6,rise+.5,29.5,.6,.1,2.2,logs);box(-2.9,rise+.95,29.5,.1,.5,2.2,logs);for(const z of[28.6,30.4])box(-2.6,rise+.25,z,.5,.5,.12,dark);
+  rod(2,rise+.65,32.6,.07,1.3,dark);rod(2,rise+1.4,32.7,.11,.9,0xb08a44,end*.95);
+  wall(-4.2,33.7,4.2,33.7);wall(-4.2,25.3,-4.2,33.7);wall(4.2,25.3,4.2,33.7);wall(-4.2,25.3,-1.7,25.3);wall(1.7,25.3,4.2,25.3);wall(-1.7,21,-1.7,25.3);wall(1.7,21,1.7,25.3);
+  block(-2.7,28.8,.45);block(-2.7,30.2,.45);block(2,32.6,.3);
+  look(1.4,31.8,'Use the spyglass','spyglass','The ocean lookout','Through the spyglass','Black water to the edge of the world. Far off, a lamp blinks once, then again. A long dark ridge rises between you and it, and the lamp is gone.',2);
+  q.wooden_=(x,z)=>Math.abs(x-X)<4.2&&z-Z>21&&z-Z<33.7;
+  q.deck=(x,z)=>{const u=Math.abs(x-X),v=z-Z;return u<4.2&&v>=25.3&&v<33.7?DECKY:u<1.7&&v>21&&v<25.3?Y+rise*(v-21)/4.3:null};
+  bake(g);world.add(g)}
+// walking on the game's own small islands: heights follow their tiers, trunks block you
+function prepare(q){if(q.ready)return;q.ready=1;const{x,z,r}=q;
+  if(!q.site){q.y=(px,pz)=>{const d=Math.hypot(px-x,pz-z)/r;const t=[[.5,5],[.64,3.3],[.78,1.7],[.95,.9]];if(d<=t[0][0])return 5;for(let i=1;i<t.length;i++){const[a,h]=t[i-1],[b,k]=t[i];if(d<b)return h+(k-h)*(d-a)/(b-a)}return .9};q.solids=(q.trees||[]).slice();q.name=q.name||'a small island'}
+  const s=rng(q.seed);for(const[bx,bz]of bushSpots(q,q.site?3:r>8?2:1))pickup(q,bx,bz,'berries');if(s()<.5)pickup(q,x+1,z-r*.6,'driftwood',0xc9a46a);pickup(q,x-r*.3,z,s()<.25?'fuel':'mushrooms',0xe8d9b0)}
+function build(q){const{x,z,r,type}=q,R=rng([...q.id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,7));building=q;
+  q.y=(px,pz)=>{const d=Math.hypot(px-x,pz-z)/r,g=d<=.8?2:d<=.95?2-(d-.8)/.15*1.4:.6-(d-.95)/.1*2,v=pz-z+r;return Math.abs(px-x)<=1.5&&v>=-7.95&&v<=4.75?Math.max(g,1.15):g};
+  const rocks=[];
+  // dock on the south shore
+  for(let i=0;i<8;i++)M(new T.BoxGeometry(3,.3,1.5),0x6b4228,x,1,z-r+4-i*1.6);
+  for(const i of[3,5,7])for(const e of[-1.3,1.3])M(cyl(.18,.18,2.4),0x4a2f1c,x+e,-.15,z-r+4-i*1.6); // pilings
+  const at=(u,v)=>[x+u*r,z+v*r],spots=[],n=Math.round(({forest:220,demo:260,village:60,cave:50,light:25,rocks:8,beach:12}[type])*[.5,.75,1][gfx.model]);
+  paths=type==='forest'?TRAIL.map(s_=>s_.map(([a,b])=>[x+a,z+b])):type==='demo'?[[at(0,-.95),at(0,-.55)],[at(0,-.55),at(-.35,-.2)],[at(-.35,-.2),at(-.1,.15)],[at(-.35,-.2),at(.3,-.15)],[at(.3,-.15),at(.45,.15)]]:[[at(0,-.95),at(0,0)]];
+  if(type==='light')paths.push(...[[0,3.5],[-8.7,0],[8.2,0]].map(([a,b])=>[[x,z],[x+a,z+b]]));
+  if(type==='village')paths.push(...[[-9.5,-7],[9.5,-7],[-10.5,10],[10.5,10],[0,14.5]].map(([a,b])=>[[x,z],[x+a,z+b]]));
+  for(let[a,b]of paths){const low=a[1]<z-r*.8;if(low)a=[a[0],z-r*.8+.75];const dx=b[0]-a[0],dz=b[1]-a[1];M(new T.BoxGeometry(type==='forest'?1.1:2.4,.06,Math.hypot(dx,dz)+(type==='forest'?.7:1.5)),0x8f7d5c,(a[0]+b[0])/2,2.03,(a[1]+b[1])/2).rotation.y=Math.atan2(dx,dz);
+    if(low)M(new T.BoxGeometry(type==='forest'?1.1:2.4,.06,Math.hypot(r*.15,1.4)),0x8f7d5c,x,1.33,z-r*.875).rotation.x=-Math.atan2(1.4,r*.15)}
+  const camp=at(.3,-.15),glade=at(.15,.45);
+  pickup(q,glade[0]+1.5,glade[1],'fuel');
+  q.keep=(type==='demo'?HOLM:type==='beach'?COVE:type==='rocks'?TEETH:type==='cave'?HOLLOW:type==='village'?[[0,0,8,6.5],...HOMES.map(([a,b,,w])=>[a,b,w,w*.8])]:type==='forest'?PINEKEEP:type==='light'?[[0,9,7.5,6],[-12,0,7,5.6],[12,1,8,6.5],[7,-10,4,3],[-6,-9.5,3.5,2.5],[5,-4.5,2.5,1.8]]:[]).map(([a,b,c,d])=>[x+a,z+b,c,d]);
+  const boards=type==='demo'?BOARDS.slice(1).map((b,i)=>[[x+BOARDS[i][0],z+BOARDS[i][1]],[x+b[0],z+b[1]]]):[];
+  const cleared=(px,pz)=>q.keep.some(([a,b,c])=>Math.hypot(px-a,pz-b)<c)||boards.some(([a,b])=>segD(px,pz,a,b)<2.4);
+  for(let i=0;i<n*4&&spots.length<n;i++){const u=R()*1.5-.75,v=R()*1.5-.75,[px,pz]=at(u,v);
+    if(u*u+v*v>.56||cleared(px,pz)||paths.some(([a,b])=>segD(px,pz,a,b)<3)||Math.hypot(px-x,pz-z)<6&&type!=='demo'||type==='demo'&&(Math.hypot(px-camp[0],pz-camp[1])<8||Math.hypot(px-glade[0],pz-glade[1])<11||segD(px,pz,at(.45,.15),glade)<1.8))continue;
+    spots.push([px,2,pz])}
+  if(type==='demo')for(let i=0;i<30;i++){const a=i/30*6.28,px=glade[0]+Math.sin(a)*11,pz=glade[1]+Math.cos(a)*11;if(segD(px,pz,at(.45,.15),glade)>2.2&&!cleared(px,pz))spots.push([px,2,pz])}
+  trees(spots,type);
+  for(let i=0;i<(type==='rocks'?30:9);i++){const a=R()*6.28,k=.8+R()*(type==='rocks'?2:.8),px=x+Math.sin(a)*r*.72,pz=z+Math.cos(a)*r*.72;if(Math.abs(px-x)<6&&pz<z||cleared(px,pz))continue;rocks.push([px,2+k*.4,pz,k]);solids.push([px,pz,k])}
+  if(type==='demo'){const[cx,cz]=camp;solids.push([cx,cz,1]); // campfire
+    for(let i=0;i<8;i++)M(new T.DodecahedronGeometry(.3,0),0x3a4048,cx+Math.sin(i*.785),2.2,cz+Math.cos(i*.785));
+    M(new T.BoxGeometry(.3,.03,.4),0xe6d5a8,cx-2,2.02,cz);add(cx-2,cz,'Read note',()=>{found('campnote','The camper’s note');paper('A damp page','The trees close behind you past the eastern bend. In the ring, wake the stones: <b>tide, lamp, bell</b>.')});
+    const order=['tide','lamp','bell'];let step=0;
+    [['lamp',-4,0,0xffd27a],['bell',0,4,0xb48cff],['tide',4,0,0x7ad8ff]].forEach(([name,dx,dz,c])=>{const px=glade[0]+dx,pz=glade[1]+dz;M(cyl(.5,.8,2,5),0x6d747a,px,3,pz);mesh(new T.OctahedronGeometry(.25),glow(c),px,4.4,pz,world);solids.push([px,pz,.8]);
+      add(px,pz,'Touch the '+name+' stone',()=>{step=name===order[step]?step+1:0;tone(300+step*150,1,.2);if(step===3){step=0;found('stones','Secret: the stones’ song')}else say(step?'The stone hums.':'Silence. Begin again.')})});
+    add(glade[0],glade[1],'Search the clearing',()=>found('glade','The hidden clearing'),5)}
+  if(type==='village'){village(q);q.dock=true}
+  if(type==='cave'){skerry(q);pickup(q,x+2.6,z+6,'crystal',0x7dffcf)}
+  if(type==='light'){station(q);q.dock=true}
+  pickup(q,x+r*.4,z-r*.45,'driftwood',0xc9a46a);
+  if(type==='demo'){keeperHolm(q);paths=paths.concat(boards)}
+  if(type==='beach')coveVillage(q);
+  if(type==='rocks')mineOutpost(q);
+  if(type==='forest')forestPost(q);
+  q.paths=paths;dress(q,rocks);
+  // raise the walking height over the pier only after the shore has been dressed
+  if(q.deck){const ground=q.y;q.y=(px,pz)=>q.deck(px,pz)??ground(px,pz)}
+  if(q.pier){const ground=q.y;q.y=(px,pz)=>inPier(q,px,pz)?Math.max(ground(px,pz),PIER.y):ground(px,pz)}}
+// ---- Larkspur Holm: what the forest keeper left behind. offsets are from the island's centre ----
+// [x, z, radius kept clear of trees and undergrowth, radius kept clear of grass]
+const HOLM=[[0,1,9,4],[-16,11,6,0],[-21,-2,5,3],[24,15,4,0],[-21,-19,4,0],[11,-21,3.5,0]];
+const BOARDS=[[-5,9],[-9,18],[-18,23],[-27,23]];
+function keeperHolm(q){const g=new T.Group(),X=q.x,Z=q.z,Y=2;
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const rod=(x,y,z,rad,len,c,rx=0,ry=0,rz=0)=>{const o=M(cyl(rad,rad,len,8),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const block=(x,z,r)=>solids.push([X+x,Z+z,r]);
+  const wall=(x1,z1,x2,z2)=>{const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.5);for(let i=0;i<=n;i++)block(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,.3)};
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>add(X+x,Z+z,label,()=>{found(id,entry);paper(title,text)},r);
+  const logs=0x6a5038,dark=0x3d2e22,old=0x82725c,moss=0x41603a,iron=0x3a4048,canvas=0x8d8266,cut=0xc29a66,end=Math.PI/2;
+
+  // the keeper's cabin: log walls, a door hanging open, and a roof with a hole in it
+  box(0,.06,1,7,.12,5.6,dark);
+  for(let i=0;i<7;i++){const y=.3+i*.42,c=i%3?logs:old;
+    rod(0,y,3.8,.22,7.4,c,0,0,end);for(const x of[-3.5,3.5])rod(x,y,1,.22,6,c,end);
+    rod(-2.45,y,-1.8,.22,2.3,c,0,0,end);
+    // the right side of the front wall has a broken window in it
+    if(i<3||i>4)rod(2.45,y,-1.8,.22,2.3,c,0,0,end);else for(const x of[1.6,3.3])rod(x,y,-1.8,.22,.55,c,0,0,end)}
+  rod(0,2.95,-1.8,.24,7.4,dark,0,0,end);
+  for(const x of[-1.3,1.3])box(x,1.45,-1.8,.25,2.9,.45,dark);
+  box(-1.75,1.3,-2.35,1.9,2.6,.14,old,0,.9,.05);
+  for(const e of[-1,1])for(let i=0;i<9;i++){const x=-3.6+i*.9;if(e<0&&(i===5||i===6))continue;
+    box(x,3.85,1+e*1.6,.86,.14,3.6,i%4?dark:moss,e*.5,0,(i%3-1)*.02)}
+  rod(0,4.72,1,.18,8,dark,0,0,end);
+  box(1.6,.55,-.2,1.5,.12,1.1,old,.25,.4,.1);box(2.6,.35,2.6,1.6,.5,2,canvas);box(-2.4,.9,2.9,1.4,1.8,.8,dark);box(-.6,.35,1.6,.7,.1,.7,logs,end*.9,.3,0);
+  box(-2.3,3.4,3.1,.9,3,.9,0x5d646c);
+  wall(-3.5,-1.8,-1.4,-1.8);wall(1.4,-1.8,3.5,-1.8);wall(-3.5,3.8,3.5,3.8);wall(-3.5,-1.8,-3.5,3.8);wall(3.5,-1.8,3.5,3.8);
+  block(2.6,2.6,.7);block(-2.4,2.9,.6);
+  look(.6,1.4,'Read the ledger','keeper','The keeper’s ledger','The keeper’s ledger','Felled nothing this week. The pines on the north side have moved closer to the cabin. I have counted them twice. If the lamps go out, I am not staying to count a third time.',2);
+
+  // woodcutting station: stacked logs between posts, a chopping block with the axe still in it
+  for(let row=0;row<4;row++)for(let i=0;i<7-row;i++){const x=-18.4+row*.3+i*.6;
+    rod(x,.3+row*.52,13,.3,2.6,(i+row)%3?logs:dark,end);
+    for(const e of[-1,1])rod(x,.3+row*.52,13+e*1.31,.24,.04,cut,end)}
+  for(const x of[-18.85,-14.15])for(const z of[12,14])box(x,.9,z,.2,1.8,.2,dark);
+  wall(-18.4,13,-14.6,13);wall(-18.4,12,-14.6,12);wall(-18.4,14,-14.6,14);
+  rod(-14.5,.4,9,.6,.8,logs);rod(-14.5,.82,9,.55,.05,cut);block(-14.5,9,.6);
+  box(-14.5,1.4,9,.12,1.3,.14,old,0,0,-.55);box(-14.84,.98,9,.5,.28,.1,iron,0,0,-.55);
+  for(const e of[-1,1]){box(-18+e*.6,.5,8.5,.18,1.3,.18,dark,0,0,e*.55);box(-18+e*.6,.5,9.9,.18,1.3,.18,dark,0,0,e*.55)}
+  rod(-18,.95,9.2,.3,2.4,logs,end);block(-18,9.2,1);
+  for(let i=0;i<9;i++)box(-16+Math.sin(i*2.4)*1.6,.09,9.6+Math.cos(i*1.7)*1.2,.5,.16,.22,i%2?cut:logs,0,i*1.3);
+  look(-14.5,7.6,'Look at the axe','woodyard','The woodcutter’s station','The chopping block','The axe is sunk deep and rusted in place. The last log is only half split. Whoever was swinging it stopped mid-stroke.');
+
+  // the old supply shed: open front, sagging tin roof, shelves and barrels
+  box(-21,1.3,.1,4.6,2.6,.2,old);for(const e of[-1,1]){box(-21+e*2.2,1.3,-1.6,.2,2.6,3.4,e<0?old:logs);box(-21+e*2.2,1.45,-3.35,.3,2.9,.3,dark)}
+  box(-21,2.95,-1.6,5.4,.14,4.4,0x6e4a3a,-.1,0,.07);
+  for(const y of[.9,1.7]){box(-21.9,y,-.25,2.2,.1,.5,dark);for(let i=0;i<3;i++)box(-22.6+i*.7,y+.25,-.25,.35,.4,.3,i%2?canvas:iron)}
+  for(const[x,z]of[[-19.6,-.6],[-19.5,-1.6]]){rod(x,.6,z,.45,1.2,logs);for(const y of[.25,.95])rod(x,y,z,.47,.08,iron);block(x,z,.45)}
+  box(-22.3,.4,-2.2,.9,.8,.9,logs,0,.4);block(-22.3,-2.2,.55);
+  wall(-23.2,.1,-18.8,.1);wall(-23.2,-3.3,-23.2,.1);wall(-18.8,-3.3,-18.8,.1);
+  look(-21,-1.3,'Check the shelves','shed','The old supply shed','A supply list','Lamp oil, 12 tins. Rope, 2 coils. Flour, spoiled. Someone has crossed out every line and written underneath: TAKE THE BOAT.',1.8);
+  pickup(q,X-20.9,Z-2.6,'fuel');
+
+  // the broken footpath: loose planks on sunken rails, with gaps where boards are gone
+  for(let s_=0;s_<BOARDS.length-1;s_++){const[ax,az]=BOARDS[s_],[bx,bz]=BOARDS[s_+1],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),a=Math.atan2(dx,dz),n=Math.floor(len/.75);
+    for(const e of[-.7,.7])box((ax+bx)/2+Math.cos(a)*e,.05,(az+bz)/2-Math.sin(a)*e,.18,.14,len,dark,0,a);
+    for(let i=0;i<n;i++){const k=(i+.5)/n,m=(i*7+s_*3)%11;if(m===4)continue;const x=ax+dx*k,z=az+dz*k;
+      if(m===8){box(x+Math.cos(a)*.65,.2,z-Math.sin(a)*.65,.9,.1,.55,old,0,a+.5,-.3);continue}
+      box(x,.16+(m===2?.12:0),z,2,.1,.58,m%3?old:logs,0,a+(m-5)*.025,m===2?.14:(m-5)*.008)}}
+  for(const[x,z]of BOARDS){box(x+1.3,.55,z,.2,1.1,.2,dark,0,0,.2)}
+
+  // camp remnants: a collapsed tent and cold fire by the old camp, and two more further off
+  const fire=(x,z)=>{for(let i=0;i<7;i++)M(new T.DodecahedronGeometry(.24,0),iron,X+x+Math.sin(i*.9)*.75,Y+.15,Z+z+Math.cos(i*.9)*.75,g);
+    for(let i=0;i<3;i++)rod(x,.14,z,.1,1.1,0x1c1714,end,i*1.05)};
+  const tent=(x,z,turn)=>{for(const e of[-1,1])box(x+Math.cos(turn)*e*.8,.45-(e>0?.18:0),z-Math.sin(turn)*e*.8,1.9,.08,2.8,canvas,0,turn,-e*(e<0?.55:.2));
+    rod(x+.5,.2,z+1.4,.07,2.6,dark,0,turn+.6,end*.93);block(x,z,1.3)};
+  tent(16.5,-5.5,.4); // beside the camper's fire
+  tent(24,15,-.9);fire(21.6,13.8);box(25.6,.25,13,.8,.5,.55,logs,0,.7);
+  fire(-21,-19);for(let i=0;i<3;i++)rod(-19.6+i*.5,.12,-17.8+i*.3,.12,.3,iron,end,i*2);box(-22.6,.2,-19.8,1.6,.3,.7,0x5a4a58,0,.5);
+  rod(11,.3,-21,.3,1.5,canvas,0,.8,end);box(12.2,.2,-20.3,.5,.4,.4,dark,0,.3,.6);box(10.2,.06,-22,.9,.08,.6,0x7a3b32,0,1.2);
+  look(21.6,12.4,'Search the camp','camps','Abandoned camps','A torn postcard','Wish you were here. The forest is very quiet. Arthur says that is the best part. Arthur has not come back from getting firewood.');
+
+  bake(g);world.add(g);
+  q.boards=BOARDS.slice(1).map((b,i)=>[[X+BOARDS[i][0],Z+BOARDS[i][1]],[X+b[0],Z+b[1]]])}
+// ---- Shingle Cove: an empty fishing settlement. offsets are from the island's centre ----
+const COVE=[[10,6,6.5,4],[-11,7,4.5,2.6],[-2,14,5,3],[-12,-9,5,0],[7,-4,3,0],[15,-3,3.5,0],[20,-3,3.5,0]];
+const PIER={x0:15,x1:39,z:-3,y:2.15};
+const inPier=(q,x,z,m=0)=>!!q.pier&&x>q.pier.x0-m&&x<q.pier.x1+m&&Math.abs(z-q.pier.z)<1.2+m;
+function coveVillage(q){const g=new T.Group(),X=q.x,Z=q.z,Y=2;
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const rod=(x,y,z,rad,len,c,rx=0,ry=0,rz=0)=>{const o=M(cyl(rad,rad,len,8),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const block=(x,z,r)=>solids.push([X+x,Z+z,r]);
+  const wall=(x1,z1,x2,z2)=>{const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.5);for(let i=0;i<=n;i++)block(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,.3)};
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>add(X+x,Z+z,label,()=>{found(id,entry);paper(title,text)},r);
+  const wood=0x6a5038,dark=0x3d2e22,old=0x82725c,pale=0x9a9282,iron=0x3a4048,rope=0x9c8a5e,roof=0x4f4a44,red=0x7a3b32,end=Math.PI/2;
+  const barrel=(x,z,y=.55)=>{rod(x,y,z,.45,1.1,wood);for(const h of[-.35,.35])rod(x,y+h,z,.48,.08,iron);block(x,z,.45)};
+  // a net: a loose grid of thin cords hung in a plane, sagging in the middle, with cork floats
+  const net=(x,y,z,w,h,turn)=>{const c=Math.cos(turn),n=Math.sin(turn),at=(u,v)=>[x+c*u,y+v-Math.sin((u/w+.5)*Math.PI)*.18,z-n*u];
+    for(let i=0;i<=8;i++){const u=-w/2+w*i/8,a=at(u,0);box(a[0],a[1]-h/2,a[2],.035,h,.035,rope,0,turn)}
+    for(let j=0;j<=4;j++)for(let i=0;i<8;i++){const a=at(-w/2+w*(i+.5)/8,-h*j/4);box(a[0],a[1],a[2],w/8+.05,.035,.035,rope,0,turn)}
+    for(let i=0;i<5;i++){const a=at(-w/2+w*i/4,0);box(a[0],a[1],a[2],.2,.16,.16,i%2?red:0xb08a54,0,turn)}};
+  // a small weathered house: plank walls, a doorway on the front, a pitched roof. front faces -z before turning
+  const house=(cx,cz,w,d,h,turn,tone_)=>{const c=Math.cos(turn),n=Math.sin(turn),to=(u,v)=>[cx+u*c+v*n,cz-u*n+v*c];
+    const part=(u,y,v,sx,sy,sz,col,rz=0)=>{const[x,z]=to(u,v);box(x,y,z,sx,sy,sz,col,0,turn,rz)};
+    const side=(u1,v1,u2,v2)=>{const[a,b]=to(u1,v1),[e,f]=to(u2,v2);wall(a,b,e,f)};
+    const nx=Math.round(w/.6),nz=Math.round(d/.6),pw=w/nx,pd=d/nz;
+    for(let i=0;i<nx;i++){const u=-w/2+pw*(i+.5),col=(i*5)%7<2?old:tone_;part(u,h/2,d/2,pw-.05,h-(i%3)*.08,.18,col);if(Math.abs(u)>1.1)part(u,h/2,-d/2,pw-.05,h-(i%4)*.07,.18,col)}
+    for(const e of[-1,1])for(let i=0;i<nz;i++)part(e*w/2,h/2,-d/2+pd*(i+.5),.18,h-((i+e+3)%3)*.08,pd-.05,(i*3)%5<2?old:tone_);
+    for(const u of[-1.15,1.15])part(u,h/2,-d/2,.2,h,.3,dark);part(0,h+.05,-d/2,w,.22,.3,dark);
+    const rise=1.3,slope=Math.atan2(rise,d/2+.4),len=Math.hypot(rise,d/2+.4);
+    for(const e of[-1,1]){const[x,z]=to(0,e*(d/2+.4)/2);box(x,h+rise/2+.1,z,w+.7,.15,len+.1,roof,e*slope,turn)
+      for(let k=0;k<3;k++)for(const u of[-w/2,w/2])part(u,h+.2+k*.35,0,.16,.36,d*(1-k*.3),tone_)}
+    side(-w/2,d/2,w/2,d/2);side(-w/2,-d/2,-w/2,d/2);side(w/2,-d/2,w/2,d/2);side(-w/2,-d/2,-1.35,-d/2);side(1.35,-d/2,w/2,-d/2)};
+
+  // the fishing hut, door facing the middle of the island
+  house(11,6,6,4.6,2.8,end,0x5f6e6c);
+  net(8.6,2.6,9.2,1.9,1.9,end);net(11,2.5,2.8,3.4,1.9,0);
+  barrel(8,3);barrel(8.2,1.8);barrel(12.6,9.6);rod(7.4,.35,9.6,.35,1.1,wood,0,.7,end);block(7.4,9.6,.6);
+  for(let i=0;i<3;i++)box(12.2,.25+i*.36,5+i*.1,1,.32,.7,i%2?old:wood,0,i*.2);block(12.2,5,.6);
+  look(9.4,6,'Look around the hut','hut','The fisher’s hut','A tally board','Chalk marks count each day’s catch. They get smaller all week. The last line reads: nets came up cut again. Not snagged. Cut.',2.2);
+
+  // net-drying rack
+  for(const x of[5.2,8.8]){rod(x,1.1,-5,.09,2.2,dark);block(x,-5,.2)}rod(7,2.15,-5,.07,3.8,wood,0,0,end);net(7,2.1,-5,3.4,1.7,0);
+
+  // the storage shack, small and leaning
+  house(-11,7,3.6,3,2.3,-end,0x6e5846);
+  for(const[x,z,y]of[[-11.8,8,.4],[-11.9,6.3,.4],[-11.8,8,1.15]]){box(x,y,z,.8,.75,.8,wood,0,.25);box(x,y,z,.84,.12,.84,dark,0,.25)}
+  block(-11.8,8,.5);block(-11.9,6.3,.5);barrel(-8,9.4);
+  pickup(q,X-10.6,Z+7,'fuel');
+
+  // a cottage and a cold fire, so it feels like people lived here
+  house(-2,14,4.4,3.8,2.5,0,old);
+  for(let i=0;i<7;i++)M(new T.DodecahedronGeometry(.24,0),iron,X+2.6+Math.sin(i*.9)*.7,Y+.15,Z+10.5+Math.cos(i*.9)*.7,g);
+  for(let i=0;i<3;i++)rod(2.6,.14,10.5,.1,1,0x1c1714,end,i*1.05);
+  look(-2,13,'Read the letter','cottage','A letter left in the cottage','An unsent letter','Mother, we are all going inland on Friday. The others say it is the fishing. It is not the fishing. Do not come to the shore to meet us.',1.8);
+
+  // the beached boat: tipped on its side, planks stove in
+  {const hull=new T.Group();hull.position.set(X-12,Y+.75,Z-9);hull.rotation.set(0,.65,.38,'YXZ');g.add(hull);
+    const plank=(x,y,z,sx,sy,sz,c,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,x,y,z,hull);o.rotation.set(0,ry,rz)};
+    plank(0,-.6,0,1.5,.16,4.6,dark);plank(0,-.85,0,.2,.35,5.4,dark);
+    for(const e of[-1,1])for(let k=0;k<3;k++){const x=e*(.85+k*.2),y=-.45+k*.38;if(!(e>0&&k===1))plank(x,y,-.3,.14,.36,3.8,k===2?red:pale,0,-e*.45);else plank(x,y,-1.5,.14,.36,1.4,pale,0,-e*.45);
+      plank(x*.55,y,2.25,.14,.36,1.7,k===2?red:pale,-e*.5,-e*.4)}
+    plank(0,-.05,-2.2,2.2,1,.16,wood);plank(0,.05,-.6,2.1,.1,.4,wood);plank(0,.05,1,2.1,.1,.4,wood);
+    for(const z of[-1.4,0,1.4])plank(1.05,.05,z,.1,1,.14,dark,0,-.45)}
+  rod(-8.6,.16,-10.5,.12,4.4,wood,0,1.1,end);box(-9.4,.08,-6.6,.3,.1,1.8,pale,0,.4);box(-15,.08,-6.8,.25,.08,1.3,pale,0,-.9);
+  for(const k of[-1.6,0,1.6])block(-12+Math.sin(.65)*k,-9+Math.cos(.65)*k,1.25);
+  look(-9.2,-8,'Inspect the boat','wreckboat','The beached boat','The stern','The planks are broken inward, from underneath. Four long grooves run the length of the keel.');
+
+  // the pier: boards on pilings, running east off the beach into deep water
+  const P=PIER,len=P.x1-P.x0;
+  for(const e of[-1,1])box((P.x0+P.x1)/2,.02,P.z+e*.85,len,.14,.18,dark);
+  for(let i=0,n=Math.floor(len/.62);i<n;i++)box(P.x0+(i+.5)*len/n,.1,P.z,len/n-.09,.1,2.4,(i*7)%5<2?old:wood,0,((i*3)%5-2)*.012);
+  for(let x=P.x0+3;x<=P.x1;x+=4.2)for(const e of[-1,1]){rod(x,-1.4,P.z+e*1.15,.17,3.6,dark);if(x>P.x0+6&&Math.round(x)%2)rod(x,.65,P.z+e*1.15,.19,.55,dark)}
+  rod(P.x1-.6,.55,P.z+.8,.14,.8,iron);rod(P.x1-2.2,.45,P.z-.75,.3,.6,wood);
+  look(P.x1-1.5,P.z,'Look into the water','pierend','The end of the pier','Deep water','A line is still tied to the post. It runs straight down and it is pulled tight.',2.2);
+
+  bake(g.children.find(o=>!o.isMesh));bake(g);world.add(g);
+  q.pier={x0:X+P.x0,x1:X+P.x1,z:Z+P.z};q.boards=[[[X+P.x0,Z+P.z],[X+P.x1,Z+P.z]]]}
+// ---- The Teeth: an abandoned stone mining outpost. offsets are from the island's centre ----
+const TEETH=[[0,13,8.5,3],[-9,12,5,0],[3,2,5,0],[-12,-5,5,2.8],[11,8,3.5,0]];
+function mineOutpost(q){const g=new T.Group(),X=q.x,Z=q.z,Y=2;
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const rod=(x,y,z,rad,len,c,rx=0,ry=0,rz=0)=>{const o=M(cyl(rad,rad,len,8),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const block=(x,z,r)=>solids.push([X+x,Z+z,r]);
+  const wall=(x1,z1,x2,z2)=>{const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.5);for(let i=0;i<=n;i++)block(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,.3)};
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>add(X+x,Z+z,label,()=>{found(id,entry);paper(title,text)},r);
+  const stones=[0x6a7178,0x565d64,0x7b8086,0x474d54],wood=0x6a5038,dark=0x3d2e22,old=0x82725c,iron=0x3a4048,rust=0x7a4a32,ore=0x7dffcf,end=Math.PI/2;
+  const boulder=(x,y,z,k,sy=1,i=0,solid=true)=>{const o=M(new T.DodecahedronGeometry(k,0),stones[(i%4+4)%4],X+x,Y+y,Z+z,g);o.scale.set(1,sy,1);o.rotation.set(i*.7,i*1.9,i*.4);if(solid)block(x,z,k*.9)};
+
+  // the mine: a mound of rock with a timbered mouth
+  [[-4.3,1.4,11.2,2.6,1.2],[4.3,1.4,11.2,2.6,1.2],[-5.4,1.8,14,3,1.3],[5.4,1.6,14,3,1.2],[0,2.6,16,4,1.3]].forEach(([x,y,z,k,h],i)=>boulder(x,y,z,k,h,i));
+  boulder(0,5.3,12.6,2.9,.7,2,false);boulder(-2.6,5,13.6,2.4,.9,1,false);boulder(2.8,4.8,13.4,2.2,.9,3,false);boulder(.4,7,14.6,2.4,.9,0,false);
+  box(0,1.5,12.6,4,3,.2,0x050506);block(0,13.3,1.4);
+  for(const z of[10,11.4]){for(const e of[-1,1])box(e*1.7,1.5,z,.34,3,.34,dark,0,0,e*.04);box(0,3.1,z,4.1,.36,.4,wood,0,0,z<11?.03:-.02)}
+  box(.9,2.2,9.9,.22,2.4,.14,old,0,0,.9);
+  look(0,11,'Peer into the mine','mine','The mine on The Teeth','The mine mouth','The timbers are wet and the air coming out is warm. Far below, something knocks three times. It waits. It knocks three times again.',2);
+
+  // scaffolding up the rock face, with a ladder and a fallen board
+  [[-12.4,15,3,1.4],[-9,15.8,3.4,1.5]].forEach(([x,z,k,h],i)=>boulder(x,k*.6,z,k,h,i+1));
+  for(const x of[-12,-9,-6]){for(const z of[10.6,12.2]){rod(x,2.6,z,.13,5.2,wood);block(x,z,.25)}for(const y of[2.3,4.5])box(x,y,11.4,.14,.14,1.9,dark)}
+  for(const y of[2.45,4.65])for(let i=0;i<4;i++){const z=10.75+i*.45;if(y>3&&i===1)continue;
+    box(-9,y,z,6.6,.1,.4,i%2?old:wood,0,0,y>3&&i===2?.05:0)}
+  for(const[x,y,tilt]of[[-10.5,1.2,.9],[-7.5,3.5,-.9]])box(x,y,10.55,.12,3.8,.12,dark,0,0,tilt);
+  for(const e of[-.35,.35])rod(-5.1+e,1.3,9.7,.07,3.2,wood,.5);
+  for(let i=0;i<6;i++)box(-5.1,.3+i*.43,9.05+i*.235,.8,.08,.1,old);
+  box(-10.2,.12,8.6,3,.1,.4,old,0,.5,.03);
+  for(const x of[-5.45,-4.75])block(x,9.4,.3);
+
+  // rails from the mouth, broken partway, with carts and equipment
+  for(let i=0;i<17;i++){const z=9.6-i*.7,x=i>8?(i-8)*.28:0;if(i===7)continue;box(x,.06,z,1.7,.1,.24,dark,0,i>8?-.35:0);
+    for(const e of[-.55,.55])box(x+e,.15,z,.09,.09,.72,iron,0,i>8?-.38:0)}
+  const cart=(x,z,turn,tip)=>{const c=new T.Group();c.position.set(X+x,Y+(tip?.75:.85),Z+z);c.rotation.set(0,turn,tip,'YXZ');g.add(c);
+    const part=(px,py,pz,sx,sy,sz,col,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),col,px,py,pz,c);o.rotation.set(0,0,rz)};
+    part(0,-.3,0,1.1,.12,1.6,iron);for(const e of[-1,1]){part(e*.65,.15,0,.1,.95,1.7,rust,-e*.2);part(0,.15,e*.82,1.35,.9,.1,rust)}
+    for(const px of[-.62,.62])for(const pz of[-.55,.55]){if(tip&&px>0&&pz>0)continue;const w=M(cyl(.3,.3,.14,10),iron,px,-.52,pz,c);w.rotation.set(0,0,end)}
+    block(x,z,1.05)};
+  cart(0,5,0,0);cart(5.6,1.4,.7,1.35);
+  rod(4.2,.18,3.2,.3,.14,iron,0,0,.2);
+  for(let i=0;i<14;i++){const x=7+Math.sin(i*2.4)*1.2*(i%3*.4+.4),z=1+Math.cos(i*2.4)*1.1;
+    if(i%5)M(new T.DodecahedronGeometry(.22+(i%3)*.07,0),stones[i%4],X+x,Y+.2,Z+z,g);else mesh(new T.OctahedronGeometry(.2),glow(ore),X+x,Y+.3,Z+z,g)}
+  // a pickaxe, a shovel and a split barrel
+  const pick=(x,z,t)=>{box(x,.1,z,1.4,.1,.1,wood,0,t);box(x+Math.cos(t)*.68,.14,z-Math.sin(t)*.68,.1,.1,.85,iron,0,t+.12)};
+  pick(2.4,7.4,.6);pick(-2.6,3.4,2.2);box(-2.2,.08,6,1.3,.09,.09,wood,0,-.4);box(-1.55,.08,6.28,.45,.06,.34,iron,0,-.4);
+  rod(3.2,.45,8.4,.45,1.1,dark,0,.6,end*.95);block(3.2,8.4,.6);
+  // a hand winch over an old shaft cover
+  for(let i=0;i<5;i++)box(11,.1,7+i*.45,2.6,.16,.4,i===3?dark:old,0,(i-2)*.04);
+  for(const e of[-1.2,1.2]){box(11+e,1.1,7.9,.22,2.2,.22,wood);block(11+e,7.9,.3)}
+  rod(11,1.9,7.9,.2,2.6,dark,0,0,end);rod(11,1.1,7.9,.03,1.6,0x9c8a5e);box(11,.45,7.9,.55,.45,.55,iron,0,.4);
+  look(-.2,3.4,'Search the cart','orecart','The broken ore carts','A foreman’s note','Stop digging toward the sound. I do not care what the company pays for the green stone. Stop. Digging.',2.4);
+
+  // the weathered stone shelter: dry-stone walls, half a roof, open toward the path
+  const course=(x1,z1,x2,z2,h)=>{const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.85);
+    for(let row=0;row<h;row++)for(let i=0;i<=n-(row>3?(row-3)*2:0);i++){const k=(i+(row%2)*.4)/n;if(k>1)continue;
+      box(x1+(x2-x1)*k,.25+row*.45,z1+(z2-z1)*k,.82,.44,.82,stones[(i*3+row)%4],0,((i*5+row)%4-1.5)*.12)}wall(x1,z1,x2,z2)};
+  // the upper courses have tumbled at one end
+  course(-15,-7.5,-15,-2.5,6);course(-15,-2.5,-10,-2.5,6);course(-15,-7.5,-10,-7.5,4);
+  for(let i=0;i<3;i++)box(-13.9+i*1.2,2.85+i*.03,-4,1.15,.2,3.6,stones[(i+1)%4],0,(i-1)*.05,(i-1)*.04);
+  box(-9.6,.25,-7.9,.7,.5,.6,stones[2],.3,.8,.2);box(-9,.18,-7,.5,.35,.45,stones[0],.1,.2,.4);
+  box(-13.9,.3,-5.6,1,.18,2,0x5a4a58);box(-13.9,.45,-6.3,.8,.16,.5,0x8d8266);
+  box(-13.8,.55,-3.6,.9,.9,.7,dark);mesh(new T.SphereGeometry(.16,8,6),glow(0xffb45a),X-13.8,Y+1.2,Z-3.6,g);block(-13.8,-3.6,.6);
+  look(-12.2,-4.6,'Read the tally','shelter','The stone shelter','Scratched into the wall','Nine men came out to the rock. The tally marks beside each name stop on different days. The last name has been scratched in twice.',2.2);
+  pickup(q,X-12.4,Z-6.4,'fuel');
+
+  for(const o of g.children.filter(o=>!o.isMesh))bake(o);bake(g);world.add(g)}
+// ---- Hollow Skerry, above ground: the cave mouth, older stonework, a research shelter and carved markers ----
+const HOLLOW=[[0,13,10,5],[-13,-4,5,3],[0,3,7,0],[10,-5,2,0],[13,7,2,0],[-11,10,2,0],[7,-13,2,0]];
+function skerry(q){const g=new T.Group(),X=q.x,Z=q.z,Y=2;
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,X+x,Y+y,Z+z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const block=(x,z,r)=>solids.push([X+x,Z+z,r]);
+  const stones=[0x525a62,0x424a52,0x646c72,0x353d45];
+  const boulder=(x,y,z,k,sy,i,solid=true)=>{const o=M(new T.DodecahedronGeometry(k,0),stones[i%4],X+x,Y+y,Z+z,g);o.scale.set(1,sy,1);o.rotation.set(i*.7,i*1.9,i*.4);if(solid)block(x,z,k*.9)};
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>add(X+x,Z+z,label,()=>{found(id,entry);paper(title,text)},r);
+  [[-5.8,1.8,10,3.2,1.3],[5.8,1.8,10,3.2,1.3],[-7.4,2.4,13.5,3.8,1.3],[7.4,2.2,13.5,3.8,1.2],[-4.6,2.6,17,4,1.4],[4.6,2.6,17,4,1.4],[0,3,18.6,4.6,1.4]].forEach(([x,y,z,k,h],i)=>boulder(x,y,z,k,h,i));
+  [[0,7.4,11,4,.7],[-3.6,6.8,13,3.4,.9],[3.8,6.6,13.4,3.2,.9],[0,9.4,15,3.6,.9]].forEach(([x,y,z,k,h],i)=>boulder(x,y,z,k,h,i+1,false));
+  box(0,2.2,12.2,6,4.6,.3,0x020304);block(-1.8,12.4,1.2);block(0,12.8,1.2);block(1.8,12.4,1.2);
+  add(X,Z+9.8,'Enter the cave',()=>enterCave(),3);
+  // ancient stonework: a broken gateway, worn steps and tumbled blocks
+  for(const e of[-1,1]){for(let i=0;i<(e<0?5:3);i++)box(e*4.6,.45+i*.85,4,1.1-i*.05,.82,1.1,stones[(i+2)%4],0,i*.09*e);block(e*4.6,4,.75)}
+  box(-3.2,4.6,4,3.8,.6,1,stones[2],0,0,-.12);box(2.4,.3,2.2,2.8,.55,.9,stones[2],0,.6,.08);block(2.4,2.2,1);
+  for(let i=0;i<3;i++)box(0,.05+i*.07,6.4+i*.8,4.6-i*.3,.12,.8,stones[i%4]);
+  // stone markers, each cut with a faintly glowing symbol
+  [[10,-5,0],[13,7,1],[-11,10,2],[7,-13,3]].forEach(([x,z,n],i)=>{box(x,1.1,z,.9,2.2,.45,stones[1],0,i*.5,(i%2?.07:-.05));block(x,z,.55);
+    const c=Math.cos(i*.5),s_=Math.sin(i*.5);
+    for(const[u,v,w,h,t]of[[[0,1.6,.5,.07,0],[0,1.3,.07,.6,0]],[[-.15,1.45,.07,.5,.5],[.15,1.45,.07,.5,-.5],[0,1.1,.45,.07,0]],[[0,1.75,.3,.07,0],[0,1.45,.07,.55,0],[0,1.15,.5,.07,0]],[[-.18,1.4,.07,.6,0],[.18,1.4,.07,.6,0],[0,1.4,.36,.07,.7]]][n])
+      for(const side of[-.235,.235]){const o=mesh(new T.BoxGeometry(w,h,.02),glow(0x5fd8c0),X+x+u*c+side*s_,Y+v,Z+z-u*s_+side*c,g);o.rotation.set(0,i*.5,t,'YXZ')}
+    look(x,z-1.1,'Read the marker','marker'+i,'Marker: '+['the lamp','the deep','the tide','the door'][n],'A carved stone',['A lamp, cut deep, with the flame scratched out.','Three lines falling into a fourth. The stone is warm.','A wave drawn above a mark for water that is not the sea.','Two posts and a bar across them. Someone has added a lock.'][n],2)});
+  // the abandoned research shelter
+  for(const x of[-15.4,-10.6])for(const z of[-6,-2]){box(x,1.3,z,.16,2.6,.16,0x6a5038);block(x,z,.25)}
+  box(-13,2.7,-4,5.6,.08,4.8,0x8d8266,.1,0,.06);box(-15.6,1.3,-4,.08,2.4,4,0x7d7660,0,0,.05);wallBlock(-15.6,-6,-15.6,-2);
+  function wallBlock(x1,z1,x2,z2){const n=Math.ceil(Math.hypot(x2-x1,z2-z1)/.5);for(let i=0;i<=n;i++)block(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,.3)}
+  box(-13.6,1,-2.6,2,.1,.9,0x6a5038);for(const x of[-14.5,-12.7])box(x,.5,-2.6,.1,1,.7,0x3d2e22);block(-13.6,-2.6,.9);
+  box(-13.9,1.09,-2.6,.6,.03,.45,0xd9c9a3,0,.3);box(-13,1.2,-2.5,.3,.28,.3,0x3a4048);
+  for(const[x,z]of[[-14.6,-5.2],[-13.7,-5.4]]){box(x,.4,z,.8,.8,.8,0x6a5038,0,.2);block(x,z,.5)}
+  box(-11.6,.2,-5,1.8,.25,.8,0x4f5a48,0,.3);box(-9.9,.25,-1.2,.5,.5,.5,0x3a4048,.5,.3,.7);
+  look(-13.4,-3.8,'Read the field notes','research','The researcher’s notes','Field notes, day 19','The cave breathes: air moves out for forty seconds, then in for forty. The water below rises and falls with it. It does not follow the tide. I am going down to measure the far chamber.',2);
+  for(const o of g.children.filter(o=>!o.isMesh))bake(o);bake(g);world.add(g)}
+
+// ---- Hollow Skerry, underground: its own scene, walked with the same on-foot controls ----
+// in the cave, +z is deeper, +x is on your left as you come in and -x is on your right
+const CX=5000,CZ=5000,LAKE=48;
+const lakeR=(x,z)=>Math.hypot(x-LAKE,z);
+const onWalkway=(x,z)=>lakeR(x,z)>19.2&&lakeR(x,z)<22;
+const caveFloorArea=(x,z)=>Math.hypot(x,z)<12.4||x>10&&x<29&&Math.abs(z)<2.2||onWalkway(x,z)||x<-10&&x>-24&&Math.abs(z)<2.2||x<=-22&&x>-48.5&&Math.abs(z)<9;
+const caveShape=(x,z)=>Math.hypot(x,z)<14.4||x>10&&x<30&&Math.abs(z)<4.2||lakeR(x,z)<25.5||x<-10&&x>-24&&Math.abs(z)<4.2||x<=-22&&x>-51.5&&Math.abs(z)<11.2;
+const caveHeight=(x,z)=>lakeR(x,z)<25.5?17-7*(lakeR(x,z)/25.5)**2:x<=-23&&Math.abs(z)<11?10:Math.hypot(x,z)<14.4?8.5-2.5*(Math.hypot(x,z)/14.4)**2:4.4;
+let cave=null,back=null,caveT=0,dripT=2,deepT=6,caveOilProxy=null,caveOilSpot=null;
+function makeCave(){
+  const sc=new T.Scene();sc.background=new T.Color(0x030507);sc.fog=new T.Fog(0x030507,10,62);
+  sc.add(new T.HemisphereLight(0x55707c,0x14100c,.42));
+  const q={id:'hollowcave',name:'the cave',x:CX,z:CZ,r:400,type:'rocks',cave:true,solids:[],y:()=>0,
+    area:(x,z)=>caveFloorArea(x-CX,z-CZ),boards:[]};
+  const list=[],g=new T.Group();sc.add(g);const R=rng(8812);
+  const block=(x,z,r)=>q.solids.push([CX+x,CZ+z,r]);
+  const at=(x,z,label,act,r=2.5)=>list.push({x:CX+x,z:CZ+z,label,act,r,q});
+  const look=(x,z,label,id,entry,title,text,r=2.5)=>at(x,z,label,()=>{found(id,entry);paper(title,text)},r);
+  const box=(x,y,z,sx,sy,sz,c,rx=0,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,x,y,z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const rod=(x,y,z,rad,len,c,rx=0,ry=0,rz=0)=>{const o=M(cyl(rad,rad,len,8),c,x,y,z,g);o.rotation.set(rx,ry,rz,'YXZ');return o};
+  const lit=(geo,c,x,y,z,p=sc)=>mesh(geo,glow(c),x,y,z,p);
+  const point=(c,i,d,x,y,z)=>{const l=new T.PointLight(c,i,d,1.6);l.position.set(x,y,z);sc.add(l);return l};
+  const rockMat=new T.MeshPhongMaterial({color:0xffffff,vertexColors:true,flatShading:true,shininess:6,specular:0x111418,side:T.DoubleSide});
+
+  // floor and ceiling, built square by square over the whole plan
+  const S_=1.4,jit=(x,z,n)=>Math.sin(x*12.9+z*78.2+n)*.5+Math.sin(x*3.1-z*5.7+n*2)*.5;
+  const sheet=(height,shades,open=()=>false)=>{const pos=[],col=[],c=new T.Color();
+    for(let x=-54;x<76;x+=S_)for(let z=-28;z<28;z+=S_){const mx=x+S_/2,mz=z+S_/2;
+      if(![[0,0],[2,0],[-2,0],[0,2],[0,-2]].some(([a,b])=>caveShape(mx+a,mz+b))||open(mx,mz))continue;
+      const v=[[x,z],[x+S_,z],[x+S_,z+S_],[x,z+S_]].map(([a,b])=>[a,height(a,b),b]);
+      for(const t of[[0,1,2],[0,2,3]]){c.set(shades[Math.abs(Math.round(jit(mx,mz,t[1])*7))%shades.length]);for(const i of t){pos.push(...v[i]);col.push(c.r,c.g,c.b)}}}
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.computeVertexNormals();mesh(geo,rockMat,0,0,0,sc)};
+  sheet((x,z)=>lakeR(x,z)<20.5?-.9:-.12+jit(x,z,1)*.09,[0x3a3d40,0x33363a,0x45464a,0x2e3033],(x,z)=>lakeR(x,z)<19);
+  sheet((x,z)=>caveHeight(x,z)+jit(x,z,4)*.8,[0x2b3036,0x23282e,0x343a40]);
+  // walls: stacked boulders just outside the plan
+  const rocks=[];
+  for(let x=-54;x<76;x+=1.7)for(let z=-28;z<28;z+=1.7){if(caveShape(x,z))continue;
+    let near=null;for(let k=0;k<8&&!near;k++){const a=x+Math.sin(k*.785)*2.1,b=z+Math.cos(k*.785)*2.1;if(caveShape(a,b))near=[a,b]}
+    if(!near)continue;const h=caveHeight(...near)+1;for(let y=0;y<h;y+=1.7)rocks.push([x+(R()-.5)*.7,y+(R()-.5)*.6,z+(R()-.5)*.7,1.25+R()*.5])}
+  {const im=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshPhongMaterial({color:0xffffff,flatShading:true,shininess:6,specular:0x111418}),rocks.length),o=new T.Object3D(),c=new T.Color();
+    rocks.forEach(([x,y,z,k],i)=>{o.position.set(x,y,z);o.scale.set(k,k*(.8+R()*.5),k);o.rotation.set(R()*3,R()*3,R()*3);o.updateMatrix();im.setMatrixAt(i,o.matrix);im.setColorAt(i,c.set([0x3c434b,0x2f363d,0x474d54][i%3]))});im.frustumCulled=false;sc.add(im)}
+  const spike=new T.ConeGeometry(1,1,6),spikeMat=new T.MeshPhongMaterial({color:0x444c54,flatShading:true,shininess:20});
+  const hang=(x,z,w,len,p=sc,m=spikeMat)=>{const o=mesh(spike,m,x,caveHeight(x,z)+.4-len/2,z,p);o.rotation.x=Math.PI;o.scale.set(w,len,w);return o};
+  for(let i=0;i<46;i++){const x=R()*24-12,z=R()*24-12;if(Math.hypot(x,z)<12)hang(x,z,.15+R()*.4,.6+R()*2)}
+  for(let i=0;i<34;i++){const x=-48+R()*24,z=R()*18-9;hang(x,z,.15+R()*.4,.6+R()*2.2)}
+  // over the lake the formations are far bigger, and each has a mirror image under the water
+  const mirror=new T.Group();mirror.scale.y=-1;mirror.position.y=-.7;sc.add(mirror);
+  for(let i=0;i<90;i++){const a=R()*6.283,d=Math.sqrt(R())*23,x=LAKE+Math.sin(a)*d,z=Math.cos(a)*d,big=i<14,len=big?5+R()*4:.8+R()*2.6,w=big?.9+R()*1.1:.2+R()*.5;
+    hang(x,z,w,len);if(d<18&&(big||i%3===0))hang(x,z,w,len,mirror)}
+
+  // ---- chamber 1: where people worked ----
+  const wood=0x6a5038,dark=0x3d2e22,old=0x82725c,iron=0x3a4048,rust=0x7a4a32;
+  const lantern=(x,y,z,on)=>{box(x,y,z,.26,.06,.26,iron);box(x,y+.42,z,.3,.07,.3,iron);for(const a of[-.11,.11])for(const b of[-.11,.11])box(x+a,y+.21,z+b,.025,.4,.025,iron);
+    if(on)lit(new T.SphereGeometry(.09,8,6),0xffb45a,x,y+.2,z)};
+  const bench=(x,z,t)=>{const c=Math.cos(t),s_=Math.sin(t),to=(u,v)=>[x+u*c+v*s_,z-u*s_+v*c];
+    box(x,.95,z,2.6,.14,1.1,wood,0,t);for(const u of[-1.15,1.15])for(const v of[-.4,.4]){const[a,b]=to(u,v);box(a,.45,b,.14,.9,.14,dark,0,t)}
+    for(const u of[-.8,0,.8]){const[a,b]=to(u,0);block(a,b,.55)}
+    const[a,b]=to(-.6,.1);box(a,1.04,b,.6,.04,.45,0xd9c9a3,0,t+.3);const[e,f]=to(.5,-.15);box(e,1.1,f,.5,.15,.18,iron,0,t+1);return to};
+  bench(-7,6,.8);{const to=bench(6.5,7.2,-.7),[a,b]=to(.9,.2);lantern(a,1.02,b,true)}
+  for(const[x,z,y]of[[-8.5,-6,.5],[-7.3,-6.9,.5],[-8.3,-6.1,1.4],[8,-6.5,.5],[9.2,-5.2,.5],[-4,10.4,.5]]){box(x,y,z,.95,.95,.95,wood,0,x*.3);box(x,y,z,1,.14,1,dark,0,x*.3);if(y<1)block(x,z,.65)}
+  // storage shelves against the back wall
+  for(const x of[-2,1.2]){for(const e of[-1.3,1.3])box(x+e,1.2,11.4,.14,2.4,.6,dark);for(const y of[.5,1.35,2.2]){box(x,y,11.4,2.75,.1,.65,wood);
+      for(let i=0;i<4;i++)if((i+y*3+x|0)%4)box(x-.95+i*.62,y+.27,11.4,.38,.4,.38,[0x8d8266,rust,iron][i%3],0,i*.4)}
+    for(const e of[-.8,0,.8])block(x+e,11.4,.5)}
+  lantern(1.9,2.25,11.4,true);lantern(-7.6,1.02,6.4,false);lantern(3,.02,-3,false);
+  // broken equipment: a toppled winch, a split barrel, cable and a smashed gauge
+  rod(9,.5,3,.5,1.8,dark,0,.5,1.45);for(const e of[-.8,.8])rod(9+e,.55,3-e*.5,.65,.1,iron,0,.5,1.45);block(9,3,1.1);
+  rod(-9.5,.45,1,.45,1.1,wood,0,1.1,1.5);block(-9.5,1,.6);
+  for(let i=0;i<22;i++)box(7.6-i*.32,.03,2.6-i*.16+Math.sin(i*.9)*.45,.38,.06,.06,0x1c1714,0,.5+Math.cos(i*.9)*.7);
+  box(-3.4,.3,-6.5,.9,.6,.5,rust,.3,.8,.5);block(-3.4,-6.5,.6);for(let i=0;i<9;i++)box(-2.6+R()*1.6,.03,-6+R()*1.4,.18,.04,.1,iron,0,R()*3);
+  const puddle=new T.MeshPhongMaterial({color:0x0c2226,specular:0x9fd8d0,shininess:90,transparent:true,opacity:.85});
+  for(const[x,z,r,w]of[[3.6,1.8,1.9,.7],[4.8,2.8,1.1,.8]]){const o=mesh(new T.CircleGeometry(r,20),puddle,x,.01+w*.012,z,sc);o.rotation.x=-Math.PI/2;o.scale.y=w}
+  look(-6,4.6,'Study the workbench','workbench','The cave workbench','A work order','Brace the right-hand passage. No one works past the lamps alone. Anyone who hears the water speak is to be sent up, and is not to be asked what it said.',2.4);
+  look(.4,9.8,'Search the shelves','cavestores','The cave stores','A stores list','Chalk, 3 boxes. Mortar, 40 sacks. Chain, all we could carry. Lamp oil, enough to get out again.',2.4);
+  at(0,-11.4,'Leave the cave',()=>leaveCave(),2.6);
+  // daylight at the way out, and a timber frame at each side passage
+  lit(new T.PlaneGeometry(3.4,3.6),0x46607a,0,1.8,-13.1);point(0x7a9ac0,.8,12,0,2.4,-11);
+  for(const x of[-12.4,12.4]){for(const e of[-1,1]){box(x,1.8,e*2.45,.42,3.6,.42,dark,0,0,0)}box(x,3.75,0,.5,.45,5.6,wood)}
+
+  // ---- chamber 2: the underground lake ----
+  const waterGeo=new T.RingGeometry(.01,20.4,64,18);waterGeo.rotateX(-Math.PI/2);
+  const water=mesh(waterGeo,new T.MeshPhongMaterial({color:0x0b3a44,emissive:0x04201f,specular:0x8ffff0,shininess:70,transparent:true,opacity:.7,depthWrite:false}),LAKE,-.35,0,sc);
+  const base=waterGeo.attributes.position.array.slice();
+  // the walkway: planks on short posts, with a rope rail along the water
+  for(let i=0;i<190;i++){const a=i/190*6.283,s_=Math.sin(a),c=Math.cos(a);if((i*7)%31===0)continue;
+    box(LAKE+s_*20.6,.02+((i*5)%3)*.012,c*20.6,.56,.1,2.8,(i*3)%5<2?old:wood,0,a+((i*3)%5-2)*.014)}
+  for(let i=0;i<48;i++){const a=i/48*6.283,x=LAKE+Math.sin(a)*19.25,z=Math.cos(a)*19.25;rod(x,-.3,z,.09,2.4,dark);
+    const b=a+6.283/48;if(i%11!==4)box((x+LAKE+Math.sin(b)*19.25)/2,.82,(z+Math.cos(b)*19.25)/2,2.52,.045,.045,0x9c8a5e,0,a+6.283/96)}
+  q.wood=(x,z)=>onWalkway(x-CX,z-CZ);
+  // the small abandoned boat, half full of water
+  {const b=new T.Group();b.position.set(LAKE+1,-.3,15.6);b.rotation.set(.03,1.35,.12,'YXZ');g.add(b);
+    const part=(x,y,z,sx,sy,sz,c,ry=0,rz=0)=>{const o=M(new T.BoxGeometry(sx,sy,sz),c,x,y,z,b);o.rotation.set(0,ry,rz)};
+    part(0,-.1,0,1.3,.12,3,dark);for(const e of[-1,1]){part(e*.75,.18,-.15,.12,.55,2.8,old,0,-e*.3);part(e*.42,.2,1.6,.12,.55,1.3,old,-e*.6,-e*.2)}
+    part(0,.2,-1.6,1.5,.6,.12,wood);part(0,.3,-.3,1.5,.08,.34,wood);part(.5,.45,.5,.1,.06,2.4,wood,.5)}
+  look(LAKE+1,19.8,'Look at the boat','lakeboat','The boat on the black lake','The little boat','No one could have carried it down the passage. The oars are gone, and the rope that tied it has been bitten through.',3);
+  // glowing growths light the lake blue-green, with their own reflections
+  for(let i=0;i<26;i++){const a=i*.83+R()*.3,d=i%3?23+R()*1.2:6+R()*11,x=LAKE+Math.sin(a)*d,z=Math.cos(a)*d,y=i%3?.3+R()*3:-.35;
+    if(Math.abs(z)<4&&x<LAKE-18)continue;for(let j=0;j<4;j++){const h=.35+R()*.8,o=lit(spike,j%2?0x3fe8c8:0x2fa8d8,x+(R()-.5)*.9,y+h/2,z+(R()-.5)*.9);o.scale.set(.09,h,.09);o.rotation.set((R()-.5)*.7,0,(R()-.5)*.7)
+      if(d<18){const m=lit(spike,0x1f7a6a,o.position.x,-.7-o.position.y,o.position.z);m.scale.copy(o.scale);m.rotation.set(Math.PI+o.rotation.x,0,o.rotation.z)}}}
+  const glows=[point(0x35e0c4,1.5,34,LAKE-9,2,9),point(0x2fa8e8,1.5,34,LAKE+11,2,-7),point(0x35e0c4,1.1,30,LAKE+4,6,12)];
+  look(LAKE+20.6,0,'Listen at the far side','lakedeep','What moves under the lake','The far side','Something large draws a slow breath under the floor. The water rises a finger’s width, and stays there, as though waiting for you to leave.',3);
+
+  // ---- chamber 3: the sealed chamber ----
+  const stone=0x6d747a,stone2=0x565d64;
+  for(const x of[-28,-35,-42])for(const e of[-1,1]){const h=x===-35&&e>0?2.2:6.5;for(let y=0;y<h;y+=1.1)box(x,y+.55,e*7,1.5-(y%2.2?.12:0),1.06,1.5-(y%2.2?.12:0),y%2.2?stone:stone2,0,y*.04);
+    if(h>5)box(x,6.8,e*7,2,.5,2,stone);block(x,e*7,1.05)}
+  box(-33,.35,5.2,2.6,.7,1.3,stone2,.1,.5,.05);block(-33,5.2,1.3);
+  for(let i=0;i<3;i++)box(-47.6+(2-i)*.5,.04+i*.05,0,2.4,.1,11-i*1.4,i%2?stone:stone2);
+  // the door itself, its frame and the seam down the middle
+  const slab=(x,y,z,sx,sy,sz,c)=>mesh(new T.BoxGeometry(sx,sy,sz),new T.MeshPhongMaterial({color:c,flatShading:true,shininess:10}),x,y,z,sc);
+  slab(-49.8,3.6,0,1,7.2,7.4,0x4c535b);slab(-49.28,3.6,0,.06,7.1,.1,0x0a0c10);
+  for(const e of[-1,1]){slab(-49.3,3.8,e*4.5,1.4,7.6,1.6,stone);block(-49,e*4.5,1)}slab(-49.3,8.2,0,1.6,1.4,11,stone2);
+  for(let z=-3;z<=3;z+=1)block(-49.4,z,.6);
+  const carve=(y,z,h,w,tilt=0,c=0x58c8b0)=>{const o=lit(new T.BoxGeometry(.03,h,w),c,-49.24,y,z);o.rotation.x=tilt;return o};
+  // the keepers' mark: a lighthouse with its rays, inside a ring of seven lamps
+  for(const e of[-1,1])carve(3.6,e*.36,2,.09,-e*.12,0xffd27a);carve(2.6,0,.09,1.1,0,0xffd27a);carve(4.62,0,.09,.8,0,0xffd27a);carve(4.95,0,.55,.35,0,0xffd27a);
+  for(const e of[-1,1])for(const t of[-.45,0,.45])carve(4.95+t*.9,e*.85,.07,.6,-t*e,0xffd27a);
+  for(let i=0;i<7;i++){const a=i*.8976;lit(new T.SphereGeometry(.13,8,6),i===6?0x20262c:0xffd27a,-49.22,3.9+Math.cos(a)*2.4,Math.sin(a)*2.4)}
+  // strange carvings down both sides of the frame
+  for(const e of[-1,1])for(let i=0;i<9;i++){const y=.8+i*.75,z=e*4.5;for(let j=0;j<3;j++){const o=lit(new T.BoxGeometry(.03,j===1?.45:.06,j===1?.06:.3+R()*.4),0x58c8b0,-48.57,y+(j-1)*.16,z+(R()-.5)*.5);o.rotation.x=(R()-.5)*1.6}}
+  // it was sealed on purpose: chains, iron wedges, fresh mortar, a bricked side gap and the tools left behind
+  const link=new T.TorusGeometry(.2,.055,5,10),chain=new T.MeshPhongMaterial({color:0x4a4038,specular:0x665040,shininess:30});
+  for(const[y0,y1]of[[1,6],[6,1]])for(let i=0;i<=26;i++){const k=i/26,o=mesh(link,chain,-49.05+Math.sin(k*Math.PI)*.12,y0+(y1-y0)*k-Math.sin(k*Math.PI)*.35,-4+8*k,sc);o.rotation.set(0,i%2?0:Math.PI/2,0)}
+  for(const z of[-4,4])for(const y of[1,6])box(-48.7,y,z,.5,.3,.3,rust);
+  for(const z of[-2.6,-.9,.9,2.6])box(-49,.3,z,.7,.5,.4,iron,0,0,.5);
+  for(let row=0;row<6;row++)for(let i=0;i<5-(row>4?2:0);i++)box(-49.2,.25+row*.48,-9.6+i*.78+(row%2)*.3,.6,.44,.72,(i+row)%3?stone2:0x8a8578,0,((i+row)%3-1)*.07);
+  for(const z of[-9,-8,-7])block(-49,z,.6);
+  for(const[x,z]of[[-45,6.6],[-44,7.6],[-44.7,7]]){box(x,.3,z,1,.55,.7,0x9a9282,0,x);block(x,z,.55)}
+  box(-44,.1,-4.5,1.6,.1,.1,wood,0,.7);box(-43.4,.14,-5,.1,.1,.7,iron,0,.7);lantern(-46,.02,-5.6,true);
+  point(0xffb45a,1,14,-46,1.6,-5);point(0x58c8b0,1.3,20,-46.5,4.5,0);
+  look(-46.6,0,'Examine the door','sealdoor','The sealed doorway','The sealed door','Seven small lamps ring the keepers’ mark. Six are filled with gold. The seventh is empty. From the other side, very softly, something presses, and the chains go tight.',3);
+  look(-45.4,-8,'Read the wall','keepermark','The keepers’ warning','Cut beside the bricked gap','WE SHUT THIS BY OUR OWN HANDS. It was not a collapse. It was not the sea. Do not open it for light, or for anyone who asks you from inside. The Keepers',2.6);
+
+  // warm light for the first chamber
+  const warm=[point(0xffb45a,1.3,19,6,3.2,7),point(0xffb45a,.9,16,-4,3.4,9)];
+  for(const o of g.children.filter(o=>!o.isMesh))bake(o);bake(g);
+  const lamp_=point(0xffc478,1.1,17,0,2,0);
+  return{sc,q,acts:list,lamp:lamp_,warm,glows,water,base}}
+function ensureCaveOil(){
+  if(!caveOilSpot||caveOilSpot.oil.userData.collected)return;
+  if(caveOilProxy&&caveOilProxy.parent)caveOilProxy.parent.remove(caveOilProxy);
+  let spot=null;
+  for(let i=0;i<500&&!spot;i++){
+    const a=R()*Math.PI*2,d=2.5+R()*8.2,x=Math.sin(a)*d,z=Math.cos(a)*d,gx=CX+x,gz=CZ+z;
+    if(!cave.q.area(gx,gz))continue;
+    if(cave.q.solids.some(([sx,sz,r])=>Math.hypot(gx-sx,gz-sz)<r+2.1))continue;
+    if(cave.acts.some(a=>Math.hypot(gx-a.x,gz-a.z)<a.r+2.3))continue;
+    spot=[x,z];
+  }
+  if(!spot){spot=[-3,-3]}
+  caveOilSpot.x=spot[0];caveOilSpot.z=spot[1];
+  const g=new T.Group();barrelBody(g);g.scale.setScalar(.48);g.position.set(spot[0],caveHeight(spot[0],spot[1])+.8,spot[1]);
+  cave.sc.add(g);caveOilProxy=g;caveOilSpot.oil.position.set(CX+spot[0],2.2,CZ+spot[1]);
+}
+function enterCave(){if(!cave)cave=makeCave();ensureCaveOil();const from=me.q;fade('dip');
+  setTimeout(()=>{if(!foot||!running||me.q!==from)return;
+    back={q:from,x:me.x,z:me.z};for(const a of cave.acts)if(!acts.includes(a))acts.push(a);
+    me={q:cave.q,x:CX,z:CZ-9,ey:0,amp:0};solids=cave.q.solids;yaw=-S.h;high=10;near=null;dripT=1.5;deepT=6;
+    for(const k of['rain','thunder','waves']){out(k).gain.value=k==='waves'?vol[k]/80*.15:0}
+    $('map').style.visibility=gale.style.visibility='hidden';say('Hollow Skerry. The air is cold and wet.')},620)}
+function quietCave(){back=null;for(const k of['rain','thunder','waves'])if(B[k])B[k].gain.value=vol[k]/80;$('map').style.visibility=gale.style.visibility=''}
+function leaveCave(){const from=back;if(!from)return;fade('dip');
+  setTimeout(()=>{if(!back||!foot||!running)return;me={q:from.q,x:from.x,z:from.z,ey:from.q.y(from.x,from.z),amp:0};solids=from.q.solids;yaw=Math.PI-S.h;high=10;near=null;quietCave()},620)}
+// moving water, flickering lamps and the sounds of the place
+function caveFrame(t,dt){const c=cave,x=me.x-CX,z=me.z-CZ,P=c.water.geometry.attributes.position,b=c.base;
+  for(let i=0;i<P.count;i++){const a=b[i*3],d=b[i*3+2];P.setY(i,Math.sin(a*.8+t*1.3)*.035+Math.sin(d*1.1-t*.9)*.03+Math.sin(Math.hypot(a,d)*.6-t*1.7)*.035)}
+  P.needsUpdate=true;c.water.geometry.computeVertexNormals();
+  c.glows.forEach((l,i)=>l.intensity=(i<2?1.4:1.05)+Math.sin(t*.7+i*2)*.3);
+  c.warm.forEach((l,i)=>l.intensity=(i?.85:1.2)+Math.sin(t*9+i*3)*.06+Math.sin(t*23+i)*.05);
+  c.lamp.intensity=lit?1.1:.15;c.lamp.position.copy(cam.position);
+  if(paused||open_)return;
+  // water drips, with an echo
+  if((dripT-=dt)<=0){dripT=1+Math.random()*3.5;const f=900+Math.random()*900,v=.05+Math.random()*.06;for(let i=0;i<3;i++)tone(f,.09,v/(i*i+1),i*.23,'sine',f*1.7)}
+  // deeper down, something moves; it carries further the closer you get to the lake or the door
+  if((deepT-=dt)<=0){deepT=9+Math.random()*13;const close=Math.max(.35,1-Math.min(lakeR(x,z)-18,Math.hypot(x+49,z))/60),kind=Math.random()*3|0;
+    if(x<-24&&kind){for(let i=0;i<3;i++){tone(70,.35,.45*close,i*.7,'sine',38);noise(.3,'lowpass',260,70,.35*close,.01,i*.7,false,'monster')}}
+    else if(kind===2){noise(3.4,'bandpass',160,420,.5*close,1.6,0,false,'monster');tone(62,3.4,.2*close,.2,'sawtooth',41)}
+    else{tone(150,2.8,.16*close,0,'sine',62);tone(226,2.4,.08*close,.5,'sine',96);noise(2,'lowpass',320,80,.3*close,.8,.3,false,'monster')}}}
+function caveStep(q){const p=.85+Math.random()*.3,w=q.wood&&q.wood(me.x,me.z);
+  for(let i=0;i<2;i++){const d=i*.16,v=i?.35:1;
+    if(w){noise(.07,'bandpass',900*p,600,.8*v,.003,d);tone(95*p,.09,.15*v,d)}else{noise(.06,'lowpass',2200*p,500,.5*v,.003,d);noise(.04,'highpass',3000,3000,.08*v,.003,d+.04)}}}
+// Place one oil barrel on each authored island, clear of paths, props and collision obstacles.
+function placeIslandOil(o,q){
+  if(q.id==='hollow'){
+    // Hollow Skerry's barrel is placed inside its cave when that scene is opened.
+    caveOilSpot={oil:o,x:null,z:null};o.userData.cave=true;o.position.set(9999,1,9999);return;
+  }
+  const clear=(x,z)=>{
+    if(Math.hypot(x-q.x,z-q.z)>q.r*.66)return false;
+    if((q.solids||[]).some(([a,b,r])=>Math.hypot(x-a,z-b)<r+2.1))return false;
+    if((q.keep||[]).some(([a,b,r])=>Math.hypot(x-a,z-b)<r+2.4))return false;
+    if((q.paths||[]).some(([a,b])=>segD(x,z,a,b)<3.2))return false;
+    if(acts.some(a=>a.q===q&&Math.hypot(x-a.x,z-a.z)<a.r+2.2))return false;
+    if(q.pier&&x>q.pier.x0-2&&x<q.pier.x1+2&&Math.abs(z-q.pier.z)<3)return false;
+    if(q.dock&&Math.abs(x-q.x)<5&&z<q.z-q.r+9)return false;
+    if(oils.some(p=>p!==o&&Math.hypot(x-p.position.x,z-p.position.z)<4))return false;
+    return !q.area||q.area(x,z);
+  };
+  let spot=null;
+  // Fresh random candidates make the barrel location change on every voyage.
+  for(let i=0;i<500&&!spot;i++){
+    const a=R()*Math.PI*2,d=q.r*(.12+R()*.52),x=q.x+Math.sin(a)*d,z=q.z+Math.cos(a)*d;
+    if(clear(x,z))spot=[x,z];
+  }
+  // Deterministic walkable-grid fallback prevents an island from ever losing its barrel.
+  if(!spot){
+    for(let ring=0;ring<8&&!spot;ring++)for(let i=0;i<32&&!spot;i++){
+      const a=i*Math.PI*2/32,d=ring*q.r*.075,x=q.x+Math.sin(a)*d,z=q.z+Math.cos(a)*d;
+      if(clear(x,z))spot=[x,z];
+    }
+  }
+  if(!spot){console.warn('No clear oil spawn found for island:',q.name);o.position.set(9999,1,9999);return}
+  o.position.set(spot[0],q.y(spot[0],spot[1])+.25,spot[1]);
+  o.userData.islandId=q.id;
+}
+// runs after every new voyage: put the exploration islands into the real map
+function setup(){if(back)quietCave();if(caveOilProxy&&caveOilProxy.parent)caveOilProxy.parent.remove(caveOilProxy);caveOilProxy=null;caveOilSpot=null;on=foot=false;window.ashoreNow=false;const ok=!coop&&MODES_IN.includes(mode);window.xSites=ok?WORLD:null;window.xBound=ok?420:240;
+  if(!ok)return;acts=[];solids=[];near=null;signal=null;evT=60;
+  sites=WORLD.map(([id,name,x,z,r,type])=>({id,name,x,z,r,type,site:true,house:false,lit:false,parts:[]}));
+  for(const q of sites){const from=world.children.length;solids=q.solids=[];build(q);q.parts.push(...world.children.slice(from).filter(o=>!q.parts.includes(o)));isles.push(q)}
+  const soft=new Map();for(const q of sites)for(const part of q.parts)part.traverse(m=>{const a=m.material;if(!m.isMesh||!a.isMeshLambertMaterial)return;
+    if(!soft.has(a))soft.set(a,new T.MeshPhongMaterial({color:a.color,emissive:a.emissive,vertexColors:a.vertexColors,side:a.side,specular:0x000000}));m.material=soft.get(a)});
+  if(oils.length===7)sites.forEach((q,i)=>placeIslandOil(oils[i],q));
+  else for(const o of oils)if(sites.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r+3))place(o,210);
+  for(const o of cans)if(sites.some(q=>Math.hypot(q.x-o.position.x,q.z-o.position.z)<q.r+3))place(o,210);
+  lamp=new T.PointLight(0xffc478,0,34);world.add(lamp);on=true}
+function stop(){if(back)quietCave();foot=false;window.ashoreNow=false;ui.style.display=bar.style.display=actBtn.style.display='none';$('flare').style.display=$('boost').style.display='';if(document.pointerLockElement)document.exitPointerLock()}
+function interact(){if(!active()||paused||open_||!near)return;near.act()}
+function ashore(q){prepare(q);solids=q.solids;moor={x:S.x,z:S.z,h:S.h};const a=Math.atan2(S.x-q.x,S.z-q.z);me={q,x:q.x+Math.sin(a)*(q.r-2),z:q.z+Math.cos(a)*(q.r-2)};foot=true;S.v=0;me.ey=me.q.y(me.x,me.z);me.amp=0;window.ashoreNow=true;$('flare').style.display=$('boost').style.display='none';yaw=a+Math.PI-S.h;high=10;snapT=4+Math.random()*4;say('Ashore on '+q.name)}
+// events: add {when,run} entries for new encounters
+const EVENTS=[{when:()=>!foot,run:()=>{const a=Math.random()*6.28;signal={x:S.x+Math.sin(a)*120,z:S.z+Math.cos(a)*120};say('A strange signal. It is marked on your minimap.');tone(520,2,.15)}},
+ {when:()=>true,run:()=>{say('Something vast turns beneath the water.');roar()}},{when:()=>true,run:()=>{flash=.5;thunder();say('The sky splits over the far islands.')}},
+ {when:()=>foot,run:()=>{say('A second set of footsteps stops when yours do.');thump(.4)}}];
+// how far a spot overlaps the nearest solid (0 = clear)
+const overlap=(x,z)=>solids.reduce((m,[a,b,r])=>Math.max(m,r+.5-Math.hypot(x-a,z-b)),0);
+// one short step: slide out of everything together; if a tight corner can't be resolved, stay put
+function walk(q,dx,dz){const edge=q.r*.98;let x=me.x+dx,z=me.z+dz;
+  for(let k=0;k<10;k++){for(const[a,b,r]of solids){const u=x-a,w=z-b,d=Math.hypot(u,w),m=r+.5;if(d<m&&d>0){x=a+u/d*m;z=b+w/d*m}}
+    const d=Math.hypot(x-q.x,z-q.z),P=q.pier;
+    if(d>edge&&P&&x>P.x0&&Math.abs(me.z-P.z)<=1.15){x=Math.min(x,P.x1-.4);z=Math.max(P.z-1,Math.min(P.z+1,z))}
+    else if(d>edge&&q.dock&&z<q.z&&Math.abs(me.x-q.x)<=1.3){x=Math.max(q.x-1.2,Math.min(q.x+1.2,x));z=Math.max(z,q.z-q.r-6)}
+    else if(d>edge){x=q.x+(x-q.x)*edge/d;z=q.z+(z-q.z)*edge/d}
+    if(overlap(x,z)<.01)break}
+  const now=overlap(x,z);if(!(now<.01||now<overlap(me.x,me.z)))return;
+  if(!q.area||q.area(x,z)){me.x=x;me.z=z}else if(q.area(x,me.z)&&overlap(x,me.z)<.01)me.x=x;else if(q.area(me.x,z)&&overlap(me.x,z)<.01)me.z=z}
+let snapT=12;
+// a dry crack: a sharp click, the splitting wood, then sometimes a last splinter
+function snap(v){const d=Math.random()*.03;noise(.05,'highpass',1600,900,v*1.6,.001,d);tone(1300+Math.random()*700,.045,v*.45,d,'square',180);
+  noise(.1,'bandpass',1100,450,v*1.3,.002,d+.05+Math.random()*.04);if(Math.random()<.6)noise(.035,'highpass',3000,3000,v*.9,.001,d+.15)}
+function leafRustle(v){for(let i=0;i<4;i++)noise(.09+Math.random()*.06,'bandpass',2400+Math.random()*2200,1700,v*(.5+Math.random()*.5),.02,i*.055)}
+// footsteps change with the ground: dock boards, sand, bare rock or undergrowth. each is a heel, then a softer toe
+function footstep(q){if(q.cave){caveStep(q);return}const d=Math.hypot(me.x-q.x,me.z-q.z)/q.r,p=.85+Math.random()*.3,v=me.z-q.z+q.r;
+  if(q.wooden||q.wooden_&&q.wooden_(me.x,me.z)||Math.abs(me.x-q.x)<=1.5&&v<=4.75&&d>.8||(q.boards||[]).some(([a,b])=>segD(me.x,me.z,a,b)<1)||q.type==='demo'&&Math.abs(me.x-q.x)<3.4&&me.z-q.z>-1.8&&me.z-q.z<3.8){noise(.09,'lowpass',420*p,140,.6,.004);tone(95*p,.09,.16);noise(.07,'bandpass',950*p,650,.8,.003);noise(.06,'lowpass',600*p,200,.3,.004,.08)}
+  else if(d>.8||q.type==='beach'){noise(.14,'bandpass',1300*p,600,.3,.015);noise(.12,'bandpass',1800*p,900,.16,.02,.08)}
+  else if(q.type==='rocks'){noise(.06,'lowpass',2400*p,500,.4,.003);noise(.04,'highpass',3000,3000,.08,.003,.05);noise(.05,'lowpass',1800*p,500,.2,.003,.09)}
+  else{noise(.11,'lowpass',800*p,180,.7,.006);noise(.09,'highpass',2600*p,2600,.09,.01,.02);noise(.08,'lowpass',1200*p,300,.22,.005,.09);
+    if(Math.random()<(q.type==='forest'?.22:q.type==='village'?.07:.12))snap(.4)}
+  if(acts.some(a=>a.bush&&a.q===q&&Math.hypot(a.x-me.x,a.z-me.z)<1.5))leafRustle(.22)}
+function step(dt){if(open_)return;
+  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-jy,s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+jx;
+  near=null;
+  if(foot){const h=S.h+yaw,l=Math.max(1,Math.hypot(f,s)),v=(keys.ShiftLeft||keys.ShiftRight||Math.hypot(jx,jy)>.96?7.5:4)*dt/l,q=me.q;
+    const mx=(Math.sin(h)*f-Math.cos(h)*s)*v,mz=(Math.cos(h)*f+Math.sin(h)*s)*v,n=Math.max(1,Math.ceil(Math.hypot(mx,mz)/.2));const was=[me.x,me.z],beat=Math.floor(bob/Math.PI);bob+=Math.hypot(mx,mz)*1.6;
+    for(let i=0;i<n;i++)walk(q,mx/n,mz/n);
+    if(Math.floor(bob/Math.PI)!==beat&&Math.hypot(me.x-was[0],me.z-was[1])>Math.hypot(mx,mz)*.3)footstep(q);
+    // now and then something snaps out in the trees
+    if((snapT-=dt)<=0){snapT=7+Math.random()*12;if(!['beach','rocks'].includes(q.type)){if(Math.random()<.65)snap(.2);else leafRustle(.14)}}
+    // ease the eyes toward the ground height, and fade the bob in and out
+    me.ey+=(q.y(me.x,me.z)-me.ey)*Math.min(1,dt*10);me.amp+=((f||s?1:0)-me.amp)*Math.min(1,dt*6);
+    let best=1e9;for(const a of acts){if(a.q!==q)continue;const k=Math.hypot(a.x-me.x,a.z-me.z);if(k<a.r&&k<best){best=k;near=a}}
+    if(!carriedOil&&S.oil<1){
+      if(back&&caveOilSpot&&!caveOilSpot.oil.userData.collected){const o=caveOilSpot.oil,d=Math.hypot(o.position.x-me.x,o.position.z-me.z);if(d<2.8&&d<best){best=d;near={label:'Pick up oil barrel',act:()=>{carriedOil=true;o.userData.collected=true;o.position.set(9999,1,9999);if(caveOilProxy)caveOilProxy.visible=false;makeHeldOil().visible=true;count('oil');tone(660,.25,.2);say('Carrying oil. Return to your boat and load it.')}}}}
+      for(const o of oils){if(o.position.x>5000)continue;const d=Math.hypot(o.position.x-me.x,o.position.z-me.z);if(d<2.8&&d<best){best=d;near={label:'Pick up oil barrel',act:()=>{carriedOil=true;o.position.set(9999,1,9999);makeHeldOil().visible=true;count('oil');tone(660,.25,.2);say('Carrying oil. Return to your boat and load it.')}}}}
+    }
+    if(Math.hypot(me.x-moor.x,me.z-moor.z)<9){if(carriedOil)near={label:'Load oil onto boat',act:()=>{carriedOil=false;S.oil=1;makeHeldOil().visible=false;if(!sandbox&&!coop&&!endless){shop.earned+=3;saveShop();showShop()}tone(660,.25,.2);tone(990,.4,.2,.09);say('Oil loaded aboard. Find a dark lighthouse.')}};else if(!near)near={label:'Board boat',act:()=>{foot=false;high=10;window.ashoreNow=false;$('flare').style.display=$('boost').style.display='';yaw=0}}}}
+  else for(const q of isles){if(q.house)continue;const d=Math.hypot(S.x-q.x,S.z-q.z);if(d<q.r+7&&Math.abs(S.v)<8)near={label:'Go ashore',act:()=>ashore(q)}}
+  if(!foot)for(const q of sites)if(inPier(q,S.x,S.z,1.6)){S.z=q.pier.z+(S.z<q.pier.z?-2.8:2.8);S.v*=.9}
+  const p=foot?me:S;for(const q of sites){const d=Math.hypot(p.x-q.x,p.z-q.z);for(const o of q.parts)o.visible=!o.userData.taken&&d<q.r+(o.userData.small?70:[220,320,450][gfx.model]); /* undergrowth only draws up close */if(d<q.r+30)found(q.id,q.name)}
+  if((evT-=dt)<=0){evT=45+Math.random()*50;const list=EVENTS.filter(e=>e.when());list[Math.random()*list.length|0].run()}
+  if(signal&&Math.hypot(p.x-signal.x,p.z-signal.z)<15){signal=null;save.items.salvage=(save.items.salvage||0)+1;store();say('Only floating salvage. You take it.')}
+  const goal=signal;let t='';
+  if(compass){const h=S.h+(foot?yaw:0),deg=a=>((180-a*57.3)%360+360)%360;t='Heading '+'N NE E SE S SW W NW'.split(' ')[Math.round(deg(h)/45)%8];
+    if(goal){const rel=Math.atan2(Math.sin(Math.atan2(goal.x-p.x,goal.z-p.z)-h),Math.cos(Math.atan2(goal.x-p.x,goal.z-p.z)-h));t+=`, signal ${Math.round(Math.hypot(goal.x-p.x,goal.z-p.z))} m ${Math.abs(rel)<.3?'ahead':rel>0?'to the left':'to the right'}`}}
+  if(needle.textContent!==t)needle.textContent=t;
+  if(near&&actBtn.textContent!==near.label)actBtn.textContent=near.label}
+addEventListener('keydown',e=>{if(!active()||e.repeat||e.target.tagName==='TEXTAREA')return;if(e.code==='KeyF')interact();if(!foot)return;for(const t of TOOLS)if(t.key===e.code)t.use();if(e.code==='KeyT')toggle.click()});
+$('gl').addEventListener('click',e=>{if(foot&&e.pointerType==='mouse'&&$('gl').requestPointerLock)$('gl').requestPointerLock()});
+addEventListener('mousemove',e=>{if(foot&&document.pointerLockElement){yaw-=e.movementX*.003;high=Math.max(-24,Math.min(30,high+e.movementY*.05))}});
+const baseMini=drawMap;
+drawMap=()=>{baseView();if(!signal||!on)return;const u=foot?me:S,h=S.h+(foot?yaw:0),dx=signal.x-u.x,dz=signal.z-u.z,sn=Math.sin(h),cs=Math.cos(h);let a=(-dx*cs+dz*sn)*.5,b=-(dx*sn+dz*cs)*.5;const k=Math.min(1,56/(Math.hypot(a,b)||1));
+  mc.fillStyle='#d8a8ff';mc.beginPath();mc.arc(65+a*k,65+b*k,4,0,7);mc.fill()};
+const baseView=()=>{if(!foot)return baseMini();const b=[S.x,S.z,S.h];S.x=me.x;S.z=me.z;S.h+=yaw;baseMini();[S.x,S.z,S.h]=b};
+const baseUpdate=update,baseDraw=draw,baseFlare=flare,baseBoost=boost,baseReset=reset;
+reset=()=>{stop();window.xSites=!coop&&MODES_IN.includes(mode)?WORLD:null;baseReset();setup()};
+update=dt=>{if(!on)return baseUpdate(dt);
+  step(dt);if(!foot)return baseUpdate(dt);
+  // ashore: the voyage carries on with the boat moored and you out of the Maw's reach
+  const held=Object.assign({},keys),stick=[jx,jy],time=S.time;for(const k in keys)keys[k]=0;jx=jy=0;S.v=0;S.bump=1;
+  baseUpdate(dt);Object.assign(keys,held);[jx,jy]=stick;S.x=moor.x;S.z=moor.z;S.h=moor.h;S.v=0;if(endless)S.time=time};
+flare=()=>{if(!foot)baseFlare()};boost=()=>{if(!foot)baseBoost()};$('boost').onpointerdown=()=>boost();
+draw=t=>{const show_=active()&&cut<0;if(on&&!running)stop();
+  const land=show_&&foot;ui.style.display=bar.style.display=land?'':'none';if(land){ui.style.display='block';bar.style.display='flex';
+    const m=$('map').getBoundingClientRect(),w=m.width&&!bigMap?m.width:130;needle.style.width=w+'px';needle.style.left=(m.width&&!bigMap?m.left:innerWidth-w-10)+'px';needle.style.top=(m.width&&!bigMap?m.bottom+4:10)+'px';needle.style.display=bigMap?'none':''}
+  actBtn.style.display=show_&&near&&!paused&&!open_&&!tower?'block':'none';actBtn.style.bottom=foot?(enterBtn.style.display!=='none'||searchBtn.style.display!=='none'?'42%':'calc(150px + env(safe-area-inset-bottom,0px))'):'calc(112px + env(safe-area-inset-bottom,0px))';
+  if(show_){lamp.intensity=foot&&lit?1.6:0;
+    if(foot){if(carriedOil)makeHeldOil().visible=true;const h=S.h+yaw,y=me.ey+1.7+(opt.bob&&!opt.still?Math.sin(bob*2)*.09*me.amp:0);cam.position.set(me.x,y,me.z);cam.lookAt(me.x+Math.sin(h)*10,y-(high-10)*.5,me.z+Math.cos(h)*10);lamp.position.set(me.x,y,me.z);rain.position.set(me.x,0,me.z)}
+    else lamp.position.set(S.x,5,S.z)}
+  if(running&&cut<0&&(foot||opt.fp)){const v=fpFov+(!foot&&S.boost>0?11:0);if(cam.fov!==v){cam.fov=v;cam.updateProjectionMatrix()}}
+  if(show_&&foot&&me.q.cave){const now=performance.now()/1000,dt=Math.min(.1,now-caveT);caveT=now;cam.position.x-=CX;cam.position.z-=CZ;cam.updateMatrixWorld();caveFrame(now,dt);ren.render(cave.sc,cam);return}
+  baseDraw(t)};
+let fpFov=75;try{fpFov=Math.max(60,Math.min(100,+localStorage.getItem('tide-fov')||75))}catch(e){}
+const fovIn=$('fov'),fovShow=()=>$('fovn').textContent=fpFov+'°';fovIn.value=fpFov;fovShow();
+fovIn.oninput=()=>{fpFov=+fovIn.value;fovShow();try{localStorage.setItem('tide-fov',fpFov)}catch(e){}};
+})();
 </script>
 </body></html>
