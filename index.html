@@ -2554,10 +2554,11 @@ function begin(m,isGuest){coop=true;guest=isGuest;sandbox=false;mode=m.mode;
   D=Object.assign({},MODES[mode],{boat:1});D.speed*=1.15;D.ramp*=1.15;calm={turn:D.turn,stun:D.stun};S.hp=D.hp;S.dead=false;S.x=isGuest?6:-6;
   mate={x:isGuest?-6:6,z:35,h:S.h,dead:false,safe:true,dying:false,pull:false,angry:false,hp:D.hp,ts:0,at:performance.now(),vx:0,vz:0,vh:0};
   mate.view={x:mate.x,z:mate.z,h:mate.h};saveSim();
-  ghost=boat.clone();const lights=[];ghost.traverse(o=>{if(o.isLight)lights.push(o)});lights.forEach(o=>o.parent.remove(o));
-  const tag=new T.Mesh(new T.OctahedronGeometry(.8),new T.MeshBasicMaterial({color:0x7ad8ff,fog:false}));tag.position.y=13;ghost.add(tag);world.add(ghost);
+  ghost=boat.clone();
   // the clone carries its own copy of each crack, shown according to your partner's hull
   ghost.userData.cracks=cracks.map(g=>ghost.children[boat.children.indexOf(g)]);
+  const lights=[];ghost.traverse(o=>{if(o.isLight)lights.push(o)});lights.forEach(o=>o.parent.remove(o));
+  const tag=new T.Mesh(new T.OctahedronGeometry(.8),new T.MeshBasicMaterial({color:0x7ad8ff,fog:false}));tag.position.y=13;ghost.add(tag);world.add(ghost);
   // stands in for your own bow lamp while you spectate, since your hidden boat no longer lights the water
   ghost.userData.lamp=new T.PointLight(0xffb060,0,48);ghost.userData.lamp.position.set(0,4,6);ghost.add(ghost.userData.lamp);
   tut=-1;$('tut').style.display='none';$('msg').style.top='';paused=held=false;box.hidden=true;$('over').style.display=$('paused').style.display='none';
