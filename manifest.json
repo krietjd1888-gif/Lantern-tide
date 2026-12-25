@@ -1,21 +1,29 @@
 {
   "name": "Lantern Tide",
   "short_name": "Lantern Tide",
+  "description": "A 3D open-sea horror game. Relight the lighthouses and stay out of the Maw.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
+  "orientation": "any",
   "background_color": "#06141f",
   "theme_color": "#06141f",
+  "categories": [
+    "games"
+  ],
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icon-maskable-192.png",
