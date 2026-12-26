@@ -214,7 +214,7 @@ const $=id=>document.getElementById(id),T=THREE;
 // ---- keyboard bindings, changeable in Settings ----
 const KEYMAP=[['up','Move forward','KeyW'],['down','Move back','KeyS'],['left','Move left','KeyA'],['right','Move right','KeyD'],['run','Run on foot (hold)','ShiftLeft'],['interact','Interact','KeyE'],['boost','Boost the boat','ShiftLeft'],['flare','Flare / jump','Space'],
  ['lookL','Look left','ArrowLeft'],['lookR','Look right','ArrowRight'],['lookU','Look up','ArrowUp'],['lookD','Look down','ArrowDown'],['face','Face forward','KeyR'],['zoomIn','Zoom in','Equal'],['zoomOut','Zoom out','Minus'],['map','Big map','KeyM'],['view','First person','KeyV'],
- ['bag','Inventory','KeyI'],['lantern','Lantern','KeyL'],['compass','Compass','KeyC'],['journal','Journal','KeyJ'],['tools','Show tools','KeyT'],['pause','Pause (Esc also works)','KeyP']];
+ ['bag','Inventory','KeyI'],['lantern','Lantern','KeyL'],['compass','Compass','KeyC'],['journal','Journal','KeyJ'],['tools','Show tools','KeyT'],['talk','Push to talk (hold)','KeyB'],['mute','Mute microphone','KeyN'],['pause','Pause (Esc also works)','KeyP']];
 const DEFAULTS=Object.fromEntries(KEYMAP.map(k=>[k[0],k[2]])),BIND={...DEFAULTS};
 try{Object.assign(BIND,JSON.parse(localStorage.getItem('tide-binds')||'{}'))}catch(e){}
 const norm=c=>c.replace(/^(Shift|Control|Alt|Meta)Right$/,'$1Left');let R=Math.random,coop=false,guest=false;
@@ -4304,6 +4304,216 @@ addEventListener('keydown',e=>{
   waiting=null;draw()},true);
 $('done').addEventListener('click',()=>{if(waiting){waiting=null;draw()}});
 draw();
+})();
+</script>
+<style>
+#vchud{position:fixed;left:50%;transform:translateX(-50%);top:calc(46px + env(safe-area-inset-top,0px));z-index:3;display:flex;align-items:center;gap:6px;padding:3px 3px 3px 10px;border-radius:20px;border:1px solid #fff6;background:#0009;color:var(--foam);font:12px Georgia,serif;white-space:nowrap}
+#vchud[hidden],#vctalk[hidden]{display:none}
+#vchud button{font:12px Georgia,serif;padding:5px 9px;border-radius:14px;border:1px solid var(--lamp);background:#06141f;color:var(--lamp)}
+#vcinfo{display:flex;align-items:center;gap:6px;border:0!important;background:none!important;color:var(--foam)!important;padding:5px 0!important}
+#vcdot{width:8px;height:8px;border-radius:50%;background:#789}
+#vchud #vcmute[aria-pressed="true"]{background:#ff6b5a;border-color:#ff6b5a;color:#06141f}
+#vctalk{position:fixed;right:32px;bottom:calc(228px + env(safe-area-inset-bottom,0px));z-index:3;width:72px;height:72px;border-radius:50%;border:2px solid var(--lamp);background:#06141fcc;color:var(--lamp);font:16px Georgia,serif;touch-action:none;-webkit-touch-callout:none}
+#vctalk.on{background:var(--lamp);color:var(--sea);box-shadow:0 0 24px #ffd27a99}
+@media (max-height:520px){#vctalk{right:128px;bottom:calc(40px + env(safe-area-inset-bottom,0px))}}
+#vcset{display:grid;gap:12px;padding:10px 0;border-top:1px solid #fff2;border-bottom:1px solid #fff2}
+#vcset>b{font-weight:normal;font-size:20px;color:var(--lamp);text-align:center}
+#vcset small,#vcline{font-size:13px;line-height:1.45;opacity:.85;text-align:center}
+#vcset [hidden]{display:none}
+</style>
+<script>
+// ---- proximity voice chat for co-op ----
+// The game itself is untouched: it still syncs through the relay. Voice travels directly between the two
+// phones over WebRTC (encrypted). The relay only carries the setup messages, sealed with a per-match key.
+(()=>{
+// add a TURN server to this list if voice cannot connect on some networks
+const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
+const NEAR=18,FAR=160; // full volume inside NEAR, silent beyond FAR (game distance units)
+const cfg={on:false,ptt:false,mic:100,vol:80};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('tide-voice')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('tide-voice',JSON.stringify(cfg))}catch(e){}};
+const supported=!!(window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.crypto&&crypto.subtle);
+const canVolume=(()=>{const a=new Audio();a.volume=.5;return a.volume===.5})(); // iOS ignores element volume
+
+let muted=false,held={},ctx=null,mic=null,micSrc=null,micGain=null,outTrack=null,micBusy=false,micError='';
+let link=null,keys=null,keyWait=null,seal=null,peerKey='',safety='',foreign=false,chain=Promise.resolve();
+let pc=null,epoch=0,born=0,dropped=0,nextTry=0,tries=0,partner=null,player=null,playNode=null,playGain=null,blocked=false,dist=null,sentAt=0;
+
+// ---- microphone ----
+function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(C)ctx=new C()}
+  if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});return ctx} // separate from the game's, which sleeps on pause
+const transmitting=()=>!muted&&(!cfg.ptt||Object.values(held).some(Boolean));
+function gate(){if(outTrack)outTrack.enabled=transmitting();render()}
+async function openMic(){
+  if(!supported||!cfg.on||micBusy||(mic&&mic.getAudioTracks()[0].readyState==='live'))return;
+  micBusy=true;micError='';audioCtx();render();
+  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    if(!cfg.on||!peer){s.getTracks().forEach(t=>t.stop());return}
+    closeMic();mic=s;const c=audioCtx(),dest=c.createMediaStreamDestination();
+    micSrc=c.createMediaStreamSource(s);micGain=c.createGain();micGain.gain.value=cfg.mic/100;micSrc.connect(micGain).connect(dest);
+    outTrack=dest.stream.getAudioTracks()[0];gate();attachMic();
+    s.getAudioTracks()[0].onended=()=>{if(mic===s){closeMic();openMic()}}} // headset unplugged: take the next mic
+  catch(e){micError=e.name==='NotAllowedError'||e.name==='SecurityError'?'Microphone blocked. Allow it in your browser’s site settings, then press Try again. You can still hear your partner.':
+      e.name==='NotFoundError'?'No microphone found. You can still hear your partner.':'The microphone could not start. Close other apps using it, then press Try again.'}
+  finally{micBusy=false;render()}}
+function closeMic(){if(mic)mic.getTracks().forEach(t=>{t.onended=null;t.stop()});if(micSrc)micSrc.disconnect();mic=micSrc=micGain=outTrack=null;attachMic()}
+function attachMic(){if(!pc)return;const t=pc.getTransceivers()[0];if(t)t.sender.replaceTrack(outTrack).catch(()=>{})}
+
+// ---- sealed setup messages ----
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function makeKeys(){const mine=link;
+  keyWait=keyWait||crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveKey']).then(async k=>{
+    const pub=b64(await crypto.subtle.exportKey('raw',k.publicKey));if(link===mine)keys={priv:k.privateKey,pub}});
+  return keyWait}
+// the first key heard in a match is the only one accepted for the rest of it
+async function meet(pk){const mine=link;await makeKeys();if(link!==mine||!keys)return;
+  if(peerKey){foreign=pk!==peerKey;return}
+  const theirs=await crypto.subtle.importKey('raw',un64(pk),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const key=await crypto.subtle.deriveKey({name:'ECDH',public:theirs},keys.priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const hash=new Uint32Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([pk,keys.pub].sort().join('|'))));
+  if(link!==mine)return;peerKey=pk;seal=key;safety=String(hash[0]%10000).padStart(4,'0');hello()}
+const hello=()=>{if(link&&keys)send({vc:{pk:keys.pub,again:!seal}})};
+async function tell(o){const mine=link;if(!seal||!mine)return;const iv=crypto.getRandomValues(new Uint8Array(12));
+  const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},seal,new TextEncoder().encode(JSON.stringify({...o,g:guest})));
+  if(link===mine)send({vc:{iv:b64(iv),d:b64(d)}})}
+const tellState=()=>tell({k:'state',on:cfg.on});
+async function hear(v){
+  if(!link||!supported)return;
+  if(v.pk){const known=!!seal;await meet(v.pk);if(v.again&&known&&v.pk===peerKey){hello();tellState()}return}
+  if(!seal||!v.d)return;let m;
+  try{m=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(v.iv)},seal,un64(v.d))))}catch(e){return}
+  if(m.g===guest)return;foreign=false;
+  if(m.k==='state'){const was=partner;partner={on:m.on};if(!m.on){closePc();tries=0;nextTry=0}else if(!was||!was.on){tries=0;nextTry=0;tellState()}render()}
+  else if(m.k==='offer'&&guest&&cfg.on)await answer(m);
+  else if(m.k==='answer'&&!guest&&pc&&m.e===epoch&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(()=>fail());
+  else if(m.k==='retry'&&!guest&&pc&&m.e===epoch)fail()}
+
+// ---- the direct audio connection ----
+function newPc(){closePc();const p=pc=new RTCPeerConnection({iceServers:ICE});born=Date.now();dropped=0;
+  p.ontrack=e=>{if(pc===p)play(new MediaStream([e.track]))};
+  p.onconnectionstatechange=()=>{if(pc!==p)return;const s=p.connectionState;
+    if(s==='connected'){tries=0;dropped=0}else if(s==='disconnected')dropped=dropped||Date.now();else if(s==='failed')fail();render()};
+  return p}
+// send one complete description, so only two sealed messages are needed
+const gathered=p=>new Promise(done=>{if(p.iceGatheringState==='complete')return done();const t=setTimeout(done,2500);
+  p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete'){clearTimeout(t);done()}})});
+async function offer(){const e=++epoch,p=newPc();
+  try{p.addTransceiver('audio',{direction:'sendrecv'});attachMic();await p.setLocalDescription(await p.createOffer());await gathered(p);
+    if(pc===p)await tell({k:'offer',e,sdp:p.localDescription.sdp})}catch(err){if(pc===p)fail()}}
+async function answer(m){const p=newPc();epoch=m.e;
+  try{await p.setRemoteDescription({type:'offer',sdp:m.sdp});p.getTransceivers()[0].direction='sendrecv';attachMic();
+    await p.setLocalDescription(await p.createAnswer());await gathered(p);if(pc===p)await tell({k:'answer',e:m.e,sdp:p.localDescription.sdp})}catch(err){if(pc===p)fail()}}
+function fail(){if(!pc)return;closePc();tries++;nextTry=Date.now()+Math.min(15000,1000*2**Math.min(tries,4));if(guest)tell({k:'retry',e:epoch});render()}
+function closePc(){const p=pc;pc=null;if(p){p.ontrack=p.onconnectionstatechange=null;p.close()}
+  if(player){player.pause();player.srcObject=null;player=null}if(playNode){playNode.disconnect();playGain.disconnect();playNode=playGain=null}blocked=false}
+function play(stream){player=new Audio();player.autoplay=true;player.setAttribute('playsinline','');player.srcObject=stream;
+  if(!canVolume){const c=audioCtx();if(c){player.muted=true;playNode=c.createMediaStreamSource(stream);playGain=c.createGain();playGain.gain.value=0;playNode.connect(playGain).connect(c.destination)}}
+  else player.volume=0;
+  resume();loudness()}
+function resume(){if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  if(player){const p=player.play();if(p)p.then(()=>{if(blocked){blocked=false;render()}},e=>{if(e.name==='NotAllowedError'){blocked=true;render()}})}}
+addEventListener('pointerdown',resume,true);addEventListener('keydown',resume,true);
+
+// ---- distance ----
+// footState is [x, z, height, heading, in the cave, lamp] on land, or 0 at sea
+function howFar(){if(!coop||!mate)return null;
+  if(S.dead||mate.dead)return 0; // a spectator rides along with the survivor
+  const a=footState(),b=mate.man;
+  if(!!(a&&a[4])!==!!(b&&b[4]))return Infinity; // solid rock between the cave and outside
+  const[ax,az]=a?[a[0],a[1]]:[S.x,S.z],[bx,bz]=b?[b[0],b[1]]:[mate.view.x,mate.view.z];
+  return Math.hypot(ax-bx,az-bz)}
+const nearness=d=>d===null?0:d<=NEAR?1:d>=FAR?0:((FAR-d)/(FAR-NEAR))**1.8;
+function loudness(){dist=howFar();const g=nearness(dist)*cfg.vol/100;
+  if(playGain)playGain.gain.setTargetAtTime(g,ctx.currentTime,.12);
+  else if(player)player.volume=Math.min(1,Math.max(0,player.volume+(g-player.volume)*.45))}
+
+// ---- keeping it alive ----
+function reset(){closePc();keys=keyWait=seal=partner=null;peerKey=safety='';foreign=false;tries=nextTry=sentAt=0;held={}}
+function tick(){
+  const now=Date.now(),session=coop&&conn&&conn.open?conn:null;
+  if(session!==link){reset();link=session;if(link&&supported&&cfg.on){makeKeys().then(hello);openMic()}render()}
+  if(!peer&&mic){closeMic();render()} // out of the room: let the microphone go
+  if(link&&supported){
+    // stay quiet in a hidden tab, so the game can still notice that this player has gone
+    if(!document.hidden&&now-sentAt>(pc&&pc.connectionState==='connected'?8000:2500)&&(cfg.on||seal)){sentAt=now;
+      if(!seal)makeKeys().then(hello);else tellState()}
+    if(pc&&(dropped&&now-dropped>5000||pc.connectionState!=='connected'&&!dropped&&now-born>20000))fail();
+    if(!guest&&cfg.on&&seal&&partner&&partner.on&&!pc&&now>=nextTry&&!micBusy)offer()}
+  loudness();render()}
+setInterval(tick,150);
+addEventListener('online',()=>{if(pc&&pc.connectionState!=='connected')fail();nextTry=0});
+
+// the game handles its own messages exactly as before; voice ones are taken out first
+const gameReceive=receive;
+receive=m=>{if(m.vc){chain=chain.then(()=>hear(m.vc)).catch(()=>{});return}gameReceive(m)};
+
+// ---- interface ----
+const mk=h=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
+const hud=mk('<div id="vchud" hidden><button id="vcinfo" aria-label="Voice chat settings"><span id="vcdot"></span><span id="vcshort" role="status"></span></button><button id="vcmute" aria-pressed="false">Mute</button></div>');
+const talk=mk('<button id="vctalk" hidden aria-label="Push to talk">Talk</button>');
+document.body.append(hud,talk);
+const panel=mk(`<div id="vcset"><b>Voice chat</b>
+<label class="row">Voice chat (co-op)<input type="checkbox" id="vc-on"></label>
+<label class="row">Push to talk<input type="checkbox" id="vc-ptt"></label>
+<label class="row">Mute microphone<input type="checkbox" id="vc-mute"></label>
+<label>Microphone volume<input type="range" id="vc-mic" min="0" max="200"></label>
+<label>Voice volume<input type="range" id="vc-vol" min="0" max="100"></label>
+<div id="vcline" role="status"></div><div class="btns"><button id="vc-retry">Try again</button></div>
+<small>Partners fade with distance. Change the talk and mute keys under Keyboard controls. The connection is direct, so your partner’s device can learn your network address.</small></div>`);
+$('save').before(panel);
+const lobby=mk('<label class="row" style="gap:10px;justify-content:center">Voice chat<input type="checkbox" id="vc-lobby"></label>');
+const lobbyLine=mk('<div id="vc-lobbyline" role="status" style="font-size:13px;max-width:24em"></div>');
+$('cstat').before(lobby,lobbyLine);
+function setOn(on){cfg.on=on;store();tries=nextTry=0;
+  if(on){audioCtx();if(link&&supported)makeKeys().then(hello);if(peer)openMic()}else{closePc();closeMic();micError=''}
+  if(link)tellState();render()}
+function setMuted(m){muted=m;gate()}
+$('vc-on').onchange=e=>setOn(e.target.checked);$('vc-lobby').onchange=e=>setOn(e.target.checked);
+$('vc-ptt').onchange=e=>{cfg.ptt=e.target.checked;held={};store();gate()};
+$('vc-mute').onchange=e=>setMuted(e.target.checked);
+$('vc-mic').value=cfg.mic;$('vc-mic').oninput=e=>{cfg.mic=+e.target.value;store();if(micGain)micGain.gain.value=cfg.mic/100};
+$('vc-vol').value=cfg.vol;$('vc-vol').oninput=e=>{cfg.vol=+e.target.value;store();loudness()};
+$('vc-retry').onclick=()=>{micError='';tries=nextTry=0;audioCtx();resume();openMic();if(pc&&pc.connectionState!=='connected')fail();nextTry=0;render()};
+$('vcmute').onclick=e=>{setMuted(!muted);e.currentTarget.blur()};
+$('vcinfo').onclick=e=>{e.currentTarget.blur();$('gear').onclick();$('vcset').scrollIntoView({block:'center'})};
+// ask for the microphone on the Host or Join tap itself, where browsers are happiest to show the prompt
+for(const id of['hostbtn','joinbtn'])$(id).addEventListener('click',()=>{if(cfg.on){audioCtx();openMic()}});
+
+const hold=(who,on)=>{if(!!held[who]===on)return;held[who]=on;gate()};
+talk.onpointerdown=e=>{e.preventDefault();e.stopPropagation();try{talk.setPointerCapture(e.pointerId)}catch(_){}hold('touch',true)};
+talk.onpointerup=talk.onpointercancel=talk.onlostpointercapture=()=>hold('touch',false);
+talk.oncontextmenu=e=>e.preventDefault();
+addEventListener('keydown',e=>{if(!link||!cfg.on||e.repeat||e.target.matches&&e.target.matches('textarea,input:not([type=checkbox]):not([type=range])'))return;const c=norm(e.code);
+  if(c===BIND.talk)hold('key',true);else if(c===BIND.mute)setMuted(!muted)});
+addEventListener('keyup',e=>{if(norm(e.code)===BIND.talk)hold('key',false)});
+const letGo=()=>{held={};gate()};
+addEventListener('blur',letGo);document.addEventListener('visibilitychange',()=>{if(document.hidden)letGo();else{resume();sentAt=0}});
+
+function describe(){
+  if(!supported)return['Voice unavailable','Voice chat needs a current browser and the game opened from an https address.','#ff6b5a'];
+  if(!cfg.on)return['Voice off','Voice chat is off.','#789'];
+  if(micBusy)return['Allow mic…','Waiting for microphone permission.','#ffd27a'];
+  if(!link)return['Voice ready',micError||(peer?'Voice will connect when your partner joins.':'Host or join a co-op room to talk.'),micError?'#ff6b5a':'#789'];
+  if(foreign&&(!pc||pc.connectionState!=='connected'))return['Voice locked','Another device tried to use this room’s voice link and was ignored. If your partner reloaded, host a new room.','#ff6b5a'];
+  if(partner&&!partner.on)return['Partner voice off','Your partner has voice chat turned off.','#789'];
+  if(!pc||pc.connectionState!=='connected'){
+    if(tries>2)return['Reconnecting…','Still trying to reach your partner. Some mobile and school networks block direct audio; the same Wi-Fi usually works.','#ff6b5a'];
+    return tries?['Reconnecting…','Voice dropped. Reconnecting.','#ffd27a']:['Connecting…',partner?'Connecting voice.':'Waiting for your partner’s voice chat.','#ffd27a']}
+  if(blocked)return['Tap to hear','Tap anywhere to start your partner’s audio.','#ffd27a'];
+  const where=dist>=FAR?'out of earshot':dist<=NEAR?'close by':Math.round(dist)+' m away';
+  const me=micError?'Listening only':muted?'Muted':cfg.ptt?(transmitting()?'Talking':'Hold Talk'):'Mic live';
+  return[where,`Connected. Partner is ${where}. ${micError||me+'.'} Safety code ${safety}: it should match on both screens.`,micError?'#ffd27a':'#3fdc6a']}
+const set=(el,k,v)=>{if(el[k]!==v)el[k]=v};
+function render(){if(!panel.isConnected)return;const[short,long,colour]=describe();
+  set($('vcshort'),'textContent',short);set($('vcline'),'textContent',long);set($('vc-lobbyline'),'textContent',cfg.on?long:'');
+  if($('vcdot').dataset.c!==colour){$('vcdot').dataset.c=colour;$('vcdot').style.background=colour}
+  set($('vc-on'),'checked',cfg.on);set($('vc-lobby'),'checked',cfg.on);set($('vc-ptt'),'checked',cfg.ptt);set($('vc-mute'),'checked',muted);
+  set($('vc-retry').parentNode,'hidden',!cfg.on);
+  const playing=!!(link&&cfg.on&&running&&$('over').style.display==='none');
+  set(hud,'hidden',!playing);set(talk,'hidden',!(playing&&cfg.ptt));
+  set($('vcmute'),'textContent',muted?'Muted':'Mute');$('vcmute').setAttribute('aria-pressed',muted);
+  talk.classList.toggle('on',transmitting()&&cfg.ptt)}
+render();
 })();
 </script>
 </body></html>
