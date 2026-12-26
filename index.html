@@ -4324,7 +4324,8 @@ draw();
 <script>
 // ---- proximity voice chat for co-op ----
 // The game itself is untouched: it still syncs through the relay. Voice travels directly between the two
-// phones over WebRTC (encrypted). The relay only carries the setup messages, sealed with a per-match key.
+// phones over WebRTC (encrypted). If a network blocks that, voice goes through the relay instead, sealed with a
+// per-match key that only the two phones hold.
 (()=>{
 // add a TURN server to this list if voice cannot connect on some networks
 const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
@@ -4339,6 +4340,38 @@ let muted=false,held={},ctx=null,mic=null,micSrc=null,micGain=null,outTrack=null
 let link=null,keys=null,keyWait=null,seal=null,peerKey='',safety='',foreign=false,chain=Promise.resolve();
 let pc=null,epoch=0,born=0,dropped=0,nextTry=0,tries=0,partner=null,player=null,playNode=null,playGain=null,blocked=false,dist=null,sentAt=0;
 
+// ---- backup path: sealed audio through the relay, for networks that block a direct connection ----
+const RATE=12000,PACKET=1200,WAIT=7000; // samples a second, samples a message (a tenth of a second), ms before falling back
+let box=null,room='',ready=0,proc=null,sink=null,pending=[],hang=0,relayGain=null,playAt=0,heardAt=0;
+const direct=()=>!!pc&&pc.connectionState==='connected';
+const fallback=()=>!!(cfg.on&&seal&&partner&&partner.on&&!direct()&&ready&&(tries>0||Date.now()-ready>WAIT));
+const relaying=()=>fallback()&&!!box&&box.connected;
+// its own connection, so voice never queues behind (or gets mistaken for) the game's messages
+function openBox(){if(box||!window.mqtt)return;const c=box=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{connectTimeout:10000}),inbox=room+(guest?'g':'h'),mine=link;
+  c.on('error',()=>{});c.on('connect',()=>c.subscribe(inbox,{qos:0},()=>{}));
+  c.on('message',(t,data)=>{if(box!==c||link!==mine)return;hearAudio(String(data)).catch(()=>{})})}
+function closeBox(){if(box)box.end(true);box=null;if(relayGain)relayGain.disconnect();relayGain=null;pending=[];playAt=heardAt=0}
+const squash=x=>(x<0?128:0)|Math.round(Math.log1p(255*Math.min(1,Math.abs(x)))/Math.log(256)*127);
+const stretch=b=>(b&128?-1:1)*(Math.pow(256,(b&127)/127)-1)/255;
+function capture(e){
+  if(!relaying()||!transmitting()||document.hidden||dist>=FAR){pending=[];return}
+  const d=e.inputBuffer.getChannelData(0),step=e.inputBuffer.sampleRate/RATE;let power=0;for(const x of d)power+=x*x;
+  if(Math.sqrt(power/d.length)>.006)hang=Date.now()+400;
+  if(Date.now()>hang){pending=[];return} // nothing worth sending during silence
+  for(let i=0;i+step<=d.length+.5;i+=step){let sum=0,n=0;for(let j=Math.floor(i);j<Math.min(d.length,Math.floor(i+step));j++){sum+=d[j];n++}pending.push(squash(n?sum/n:0))}
+  while(pending.length>=PACKET)ship(new Uint8Array(pending.splice(0,PACKET)))}
+async function ship(bytes){const c=box,key=seal,to=room+(guest?'h':'g'),iv=crypto.getRandomValues(new Uint8Array(12));
+  const d=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new Uint8Array([guest?1:0])},key,bytes);
+  if(c&&c===box&&c.connected)c.publish(to,b64(iv)+'.'+b64(d),{qos:0})}
+async function hearAudio(text){const[iv,d]=text.split('.');if(!seal||!d||!cfg.on||direct())return;
+  const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(iv),additionalData:new Uint8Array([guest?0:1])},seal,un64(d)));
+  const c=audioCtx();if(!c||c.state!=='running'){blocked=true;return}blocked=false;
+  if(!relayGain){relayGain=c.createGain();relayGain.gain.value=nearness(dist)*cfg.vol/100;relayGain.connect(c.destination)}
+  const buf=c.createBuffer(1,bytes.length,RATE),out=buf.getChannelData(0);for(let i=0;i<bytes.length;i++)out[i]=stretch(bytes[i]);
+  // a short cushion absorbs uneven arrival; skip ahead rather than fall further and further behind
+  const now=c.currentTime;if(playAt<now)playAt=now+.15;else if(playAt>now+.7)return;
+  const src=c.createBufferSource();src.buffer=buf;src.connect(relayGain);src.start(playAt);playAt+=buf.duration;heardAt=Date.now()}
+
 // ---- microphone ----
 function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(C)ctx=new C()}
   if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});return ctx} // separate from the game's, which sleeps on pause
@@ -4351,12 +4384,14 @@ async function openMic(){
     if(!cfg.on||!peer){s.getTracks().forEach(t=>t.stop());return}
     closeMic();mic=s;const c=audioCtx(),dest=c.createMediaStreamDestination();
     micSrc=c.createMediaStreamSource(s);micGain=c.createGain();micGain.gain.value=cfg.mic/100;micSrc.connect(micGain).connect(dest);
-    outTrack=dest.stream.getAudioTracks()[0];gate();attachMic();
+    outTrack=dest.stream.getAudioTracks()[0];
+    if(c.createScriptProcessor){proc=c.createScriptProcessor(2048,1,1);sink=c.createGain();sink.gain.value=0;proc.onaudioprocess=capture;micGain.connect(proc);proc.connect(sink).connect(c.destination)}
+    gate();attachMic();
     s.getAudioTracks()[0].onended=()=>{if(mic===s){closeMic();openMic()}}} // headset unplugged: take the next mic
   catch(e){micError=e.name==='NotAllowedError'||e.name==='SecurityError'?'Microphone blocked. Allow it in your browser’s site settings, then press Try again. You can still hear your partner.':
       e.name==='NotFoundError'?'No microphone found. You can still hear your partner.':'The microphone could not start. Close other apps using it, then press Try again.'}
   finally{micBusy=false;render()}}
-function closeMic(){if(mic)mic.getTracks().forEach(t=>{t.onended=null;t.stop()});if(micSrc)micSrc.disconnect();mic=micSrc=micGain=outTrack=null;attachMic()}
+function closeMic(){if(mic)mic.getTracks().forEach(t=>{t.onended=null;t.stop()});if(micSrc)micSrc.disconnect();if(proc){proc.onaudioprocess=null;proc.disconnect();sink.disconnect();proc=sink=null}mic=micSrc=micGain=outTrack=null;attachMic()}
 function attachMic(){if(!pc)return;const t=pc.getTransceivers()[0];if(t)t.sender.replaceTrack(outTrack).catch(()=>{})}
 
 // ---- sealed setup messages ----
@@ -4371,7 +4406,8 @@ async function meet(pk){const mine=link;await makeKeys();if(link!==mine||!keys)r
   const theirs=await crypto.subtle.importKey('raw',un64(pk),{name:'ECDH',namedCurve:'P-256'},false,[]);
   const key=await crypto.subtle.deriveKey({name:'ECDH',public:theirs},keys.priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const hash=new Uint32Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode([pk,keys.pub].sort().join('|'))));
-  if(link!==mine)return;peerKey=pk;seal=key;safety=String(hash[0]%10000).padStart(4,'0');hello()}
+  if(link!==mine)return;peerKey=pk;seal=key;safety=String(hash[0]%10000).padStart(4,'0');
+  room='lanterntide-vc/'+Array.from(hash.slice(1,5),n=>n.toString(16).padStart(8,'0')).join('')+'/';hello()}
 const hello=()=>{if(link&&keys)send({vc:{pk:keys.pub,again:!seal}})};
 async function tell(o){const mine=link;if(!seal||!mine)return;const iv=crypto.getRandomValues(new Uint8Array(12));
   const d=await crypto.subtle.encrypt({name:'AES-GCM',iv},seal,new TextEncoder().encode(JSON.stringify({...o,g:guest})));
@@ -4403,7 +4439,7 @@ async function offer(){const e=++epoch,p=newPc();
 async function answer(m){const p=newPc();epoch=m.e;
   try{await p.setRemoteDescription({type:'offer',sdp:m.sdp});p.getTransceivers()[0].direction='sendrecv';attachMic();
     await p.setLocalDescription(await p.createAnswer());await gathered(p);if(pc===p)await tell({k:'answer',e:m.e,sdp:p.localDescription.sdp})}catch(err){if(pc===p)fail()}}
-function fail(){if(!pc)return;closePc();tries++;nextTry=Date.now()+Math.min(15000,1000*2**Math.min(tries,4));if(guest)tell({k:'retry',e:epoch});render()}
+function fail(){if(!pc)return;closePc();tries++;nextTry=Date.now()+(tries>3?60000:1000*2**tries);if(guest)tell({k:'retry',e:epoch});render()}
 function closePc(){const p=pc;pc=null;if(p){p.ontrack=p.onconnectionstatechange=null;p.close()}
   if(player){player.pause();player.srcObject=null;player=null}if(playNode){playNode.disconnect();playGain.disconnect();playNode=playGain=null}blocked=false}
 function play(stream){player=new Audio();player.autoplay=true;player.setAttribute('playsinline','');player.srcObject=stream;
@@ -4424,11 +4460,12 @@ function howFar(){if(!coop||!mate)return null;
   return Math.hypot(ax-bx,az-bz)}
 const nearness=d=>d===null?0:d<=NEAR?1:d>=FAR?0:((FAR-d)/(FAR-NEAR))**1.8;
 function loudness(){dist=howFar();const g=nearness(dist)*cfg.vol/100;
+  if(relayGain)relayGain.gain.setTargetAtTime(g,ctx.currentTime,.12);
   if(playGain)playGain.gain.setTargetAtTime(g,ctx.currentTime,.12);
   else if(player)player.volume=Math.min(1,Math.max(0,player.volume+(g-player.volume)*.45))}
 
 // ---- keeping it alive ----
-function reset(){closePc();keys=keyWait=seal=partner=null;peerKey=safety='';foreign=false;tries=nextTry=sentAt=0;held={}}
+function reset(){closePc();closeBox();room='';ready=0;keys=keyWait=seal=partner=null;peerKey=safety='';foreign=false;tries=nextTry=sentAt=0;held={}}
 function tick(){
   const now=Date.now(),session=coop&&conn&&conn.open?conn:null;
   if(session!==link){reset();link=session;if(link&&supported&&cfg.on){makeKeys().then(hello);openMic()}render()}
@@ -4438,7 +4475,8 @@ function tick(){
     if(!document.hidden&&now-sentAt>(pc&&pc.connectionState==='connected'?8000:2500)&&(cfg.on||seal)){sentAt=now;
       if(!seal)makeKeys().then(hello);else tellState()}
     if(pc&&(dropped&&now-dropped>5000||pc.connectionState!=='connected'&&!dropped&&now-born>20000))fail();
-    if(!guest&&cfg.on&&seal&&partner&&partner.on&&!pc&&now>=nextTry&&!micBusy)offer()}
+    if(!guest&&cfg.on&&seal&&partner&&partner.on&&!pc&&now>=nextTry&&!micBusy)offer();
+    if(cfg.on&&seal&&partner&&partner.on){ready=ready||now;openBox()}else{ready=0;if(box)closeBox()}}
   loudness();render()}
 setInterval(tick,150);
 addEventListener('online',()=>{if(pc&&pc.connectionState!=='connected')fail();nextTry=0});
@@ -4465,7 +4503,7 @@ const lobby=mk('<label class="row" style="gap:10px;justify-content:center">Voice
 const lobbyLine=mk('<div id="vc-lobbyline" role="status" style="font-size:13px;max-width:24em"></div>');
 $('cstat').before(lobby,lobbyLine);
 function setOn(on){cfg.on=on;store();tries=nextTry=0;
-  if(on){audioCtx();if(link&&supported)makeKeys().then(hello);if(peer)openMic()}else{closePc();closeMic();micError=''}
+  if(on){audioCtx();if(link&&supported)makeKeys().then(hello);if(peer)openMic()}else{closePc();closeBox();ready=0;closeMic();micError=''}
   if(link)tellState();render()}
 function setMuted(m){muted=m;gate()}
 $('vc-on').onchange=e=>setOn(e.target.checked);$('vc-lobby').onchange=e=>setOn(e.target.checked);
@@ -4494,15 +4532,16 @@ function describe(){
   if(!cfg.on)return['Voice off','Voice chat is off.','#789'];
   if(micBusy)return['Allow mic…','Waiting for microphone permission.','#ffd27a'];
   if(!link)return['Voice ready',micError||(peer?'Voice will connect when your partner joins.':'Host or join a co-op room to talk.'),micError?'#ff6b5a':'#789'];
-  if(foreign&&(!pc||pc.connectionState!=='connected'))return['Voice locked','Another device tried to use this room’s voice link and was ignored. If your partner reloaded, host a new room.','#ff6b5a'];
+  if(foreign&&!direct()&&!relaying())return['Voice locked','Another device tried to use this room’s voice link and was ignored. If your partner reloaded, host a new room.','#ff6b5a'];
   if(partner&&!partner.on)return['Partner voice off','Your partner has voice chat turned off.','#789'];
-  if(!pc||pc.connectionState!=='connected'){
+  const via=relaying();
+  if(!direct()&&!via){
     if(tries>2)return['Reconnecting…','Still trying to reach your partner. Some mobile and school networks block direct audio; the same Wi-Fi usually works.','#ff6b5a'];
     return tries?['Reconnecting…','Voice dropped. Reconnecting.','#ffd27a']:['Connecting…',partner?'Connecting voice.':'Waiting for your partner’s voice chat.','#ffd27a']}
   if(blocked)return['Tap to hear','Tap anywhere to start your partner’s audio.','#ffd27a'];
   const where=dist>=FAR?'out of earshot':dist<=NEAR?'close by':Math.round(dist)+' m away';
   const me=micError?'Listening only':muted?'Muted':cfg.ptt?(transmitting()?'Talking':'Hold Talk'):'Mic live';
-  return[where,`Connected. Partner is ${where}. ${micError||me+'.'} Safety code ${safety}: it should match on both screens.`,micError?'#ffd27a':'#3fdc6a']}
+  return[where,`${via?'Connected through the relay, so there is a slight delay':'Connected'}. Partner is ${where}. ${micError||me+'.'} Safety code ${safety}: it should match on both screens.`,micError?'#ffd27a':'#3fdc6a']}
 const set=(el,k,v)=>{if(el[k]!==v)el[k]=v};
 function render(){if(!panel.isConnected)return;const[short,long,colour]=describe();
   set($('vcshort'),'textContent',short);set($('vcline'),'textContent',long);set($('vc-lobbyline'),'textContent',cfg.on?long:'');
