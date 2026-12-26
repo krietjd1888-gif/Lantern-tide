@@ -1236,7 +1236,7 @@ function drawBag(){const open=bagBox.style.display!=='none';const label='🎒 In
   if(k){const it=ITEMS[k];add(row,'div','width:100%',it.name+(it.food?' (+'+it.food+' reserve)':''));
     if(it.food)act('Eat',()=>{if(extra>=75){say('Your reserve is already full.');return}eat(it.food);drop();tone(320,.09,.12,.05,'sine',560)});
     if(it.fuel)act('Load into boat',()=>{S.fuel++;if(coop&&guest)send({fuel:1});drop()});
-    act('Drop',drop)}
+    act('Drop',drop);if(window.coopGive)coopGive(k,act)}
   const wood=bag.filter(x=>x==='driftwood').length;
   if(wood){add(row,'div','width:100%;color:#c9a46a',S.hp<D.hp?'Driftwood '+wood+'/3 to repair one crack':'Your hull has no cracks.');
     if(wood>=3&&S.hp<D.hp)act('Repair hull (3 driftwood)',repairHull)}
@@ -1825,7 +1825,7 @@ function update(dt){
   for(const o of oils){o.visible=o.position.x<5000;o.material.color.set(Math.hypot(o.position.x-S.x,o.position.z-S.z)<40?0xffe08a:0x6b4a20);settleBarrel(o);
     }
   for(const o of cans){o.rotation.y+=dt;o.position.y=.9+Math.sin(S.time*3+o.position.x)*.25;
-    if(!guest&&touching(o)){S.fuel++;place(o,210);tone(520,.15,.15);say('Fuel can aboard: 2 boosts or flares.')}}
+    if(!guest&&touching(o)){if(window.coopCan&&coopCan(o)){place(o,210);continue}S.fuel++;place(o,210);tone(520,.15,.15);say('Fuel can aboard: 2 boosts or flares.')}}
   if(!boat.userData.tank){const t=boat.userData.tank=new T.Group();barrelBody(t);t.scale.setScalar(.27);t.position.set(0,1.36,-1.4);boat.add(t)}boat.userData.tank.visible=S.oil>0;
   if(window.ashoreNow)safe=true;S.safe=safe;if(D.black)blackout(dt);if(D.dawn){const was=S.clock;if(!guest)S.held=coop?safe&&!S.dead||mate.safe&&!mate.dead:safe;if(!S.held)S.clock+=dt;
     if(was<DAWN/2&&S.clock>=DAWN/2)say('The sky is turning grey.');if(was<DAWN-60&&S.clock>=DAWN-60)say('One minute to sunrise.');
@@ -1907,7 +1907,7 @@ function drawMap(){mc.clearRect(0,0,130,130);
       mc.save();mc.translate(65,65);mc.rotate(g);mc.beginPath();mc.moveTo(17,0);mc.lineTo(8,-5);mc.lineTo(8,5);mc.fill();mc.restore()}}
   dot(S.x,S.z,coop&&S.dead?'#7ad8ff':'#fff',3);
   // co-op partner: drawn last so nothing covers it, and pinned to the rim when out of range
-  if(coop&&!S.dead&&!mate.dead){dot(mate.view.x,mate.view.z,'#fff',5.5,true);dot(mate.view.x,mate.view.z,'#1e90ff',4,true)}}
+  if(window.teamMap)teamMap()}
 
 /*core*/
 const NOTES=[
@@ -3782,6 +3782,7 @@ coopMsg=m=>{
   if(m.giveOil!==undefined){asked.delete('oil');if(m.giveOil>=0&&!carriedOil){removeBarrel(m.giveOil);carry()}return true}
   if(m.caveTaken){const o=oils.find(o=>o.userData.cave);if(o&&!o.userData.collected)removeBarrel(oils.indexOf(o));return false}
   return false};
+window.tide={stop:()=>stop(),bar,needle,compass:()=>compass,look:()=>mateLook,lungeHide:()=>lunge.hide()};
 function dropMate(){if(mateHero&&mateHero.root.parent)mateHero.root.parent.remove(mateHero.root);mateHero=null;mateAt=null}
 // the other player on foot, drawn with the same animation as your own character
 function poseMate(){if(mateHero)mateHero.root.visible=false;
@@ -4553,6 +4554,204 @@ function render(){if(!panel.isConnected)return;const[short,long,colour]=describe
   set($('vcmute'),'textContent',muted?'Muted':'Mute');$('vcmute').setAttribute('aria-pressed',muted);
   talk.classList.toggle('on',transmitting()&&cfg.ptt)}
 render();
+})();
+</script>
+<style>
+#tcoords{position:fixed;z-index:35;display:none;flex-direction:column;align-items:center;gap:2px;pointer-events:none;font:11px Georgia,serif;color:var(--foam);text-shadow:0 1px 3px #000;text-align:center}
+#tcoords button{pointer-events:auto;font:10px Georgia,serif;padding:2px 10px;border-radius:10px;border:1px solid var(--lamp);background:#06141fcc;color:var(--lamp)}
+#teambtn,#trevive,#tpings button,#tpanel button{font:14px Georgia,serif;padding:7px 13px;border-radius:20px;border:1px solid var(--lamp);background:#06141fee;color:var(--lamp)}
+#teambtn{position:fixed;left:14px;bottom:calc(164px + env(safe-area-inset-bottom,0px));z-index:40;display:none}
+#tnote{position:fixed;left:50%;transform:translateX(-50%);top:calc(82px + env(safe-area-inset-top,0px));z-index:36;display:none;width:max-content;max-width:56vw;padding:6px 12px;border-radius:14px;border:1px solid #ff6b5a;background:#06141fee;color:var(--foam);font:13px/1.4 Georgia,serif;text-align:center;pointer-events:none}
+#trevive{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(206px + env(safe-area-inset-bottom,0px));z-index:75;display:none;white-space:nowrap;background:var(--lamp);color:var(--sea)}
+#trevive:disabled{background:#06141fee;color:#aaa;border-color:#aaa}
+#tpings{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:50;display:none;flex-wrap:wrap;gap:6px;justify-content:center;color:var(--foam);font:13px Georgia,serif;text-align:center}
+#tpings button[aria-pressed="true"]{background:var(--lamp);color:var(--sea)}
+#tpanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;display:none;width:min(320px,90vw);max-height:80vh;overflow:auto;box-sizing:border-box;padding:14px;border:1px solid var(--lamp);border-radius:16px;background:#06141ff7;color:var(--foam);font:14px/1.4 Georgia,serif;text-align:center;touch-action:pan-y}
+#tpanel h3{margin:14px 0 6px;font-weight:normal;font-size:17px;color:var(--lamp)}
+#tpanel .r{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0;text-align:left}
+#tpanel button:disabled{opacity:.4}
+</style>
+<script>
+// ---- co-op extras: trading, shared supplies, pings, reviving, team map marker, coordinates ----
+(()=>{
+const WINDOW=60,REACH=12,TRADE=14,COST=2;
+const KINDS={dest:['Destination','#7dffcf','⚑'],danger:['Danger','#ff6b5a','!'],res:['Resource','#ffb347','◆'],spot:['Location','#7ad8ff','●']};
+const NAMES=k=>k==='can'?'Fuel from your tank':k==='oil'?'Oil barrel':ITEMS[k].name;
+let shared={};try{shared=JSON.parse(localStorage.getItem('tide-shared')||'{}')}catch(e){}
+let link=null,theirs={items:{},shared:{}},sentStash='',personal=false,pings=[],me_=null,them=null,land=null,armed=null,pending={},seen=new Set(),asking=0,headImg=null,drawn='';
+const tell=o=>send({co:o});
+const live=()=>coop&&!!mate&&!!conn;
+const uid=()=>Math.random().toString(36).slice(2);
+const xy=(x,z)=>`X ${Math.round(x)}, Y ${Math.round(-z)||0}`; // east is +X, north is +Y
+const hollow=[-150,-310];
+function mine(){const f=footState();return f?{x:f[4]?hollow[0]:f[0],z:f[4]?hollow[1]:f[1],rx:f[0],rz:f[1],cave:!!f[4],foot:true,h:f[3]}:{x:S.x,z:S.z,rx:S.x,rz:S.z,cave:false,foot:false,h:S.h}}
+function partnerAt(){const m=mate.man;return m?{x:m[4]?hollow[0]:m[0],z:m[4]?hollow[1]:m[1],rx:m[0],rz:m[1],cave:!!m[4],foot:true}:{x:mate.view.x,z:mate.view.z,rx:mate.view.x,rz:mate.view.z,cave:false,foot:false}}
+const apart=()=>{const a=mine(),b=partnerAt();return a.cave!==b.cave?Infinity:Math.hypot(a.rx-b.rx,a.rz-b.rz)};
+const canTrade=()=>live()&&!S.dead&&!mate.dead&&apart()<=TRADE;
+const note=t=>{say(t);tone(880,.12,.1);tone(1320,.18,.08,.09)};
+
+// ---- trading: the item leaves your hands at once and comes back if your partner cannot take it ----
+const barrel=()=>carriedOil||S.oil>0;
+function remove(item){
+  if(item==='can'){if(S.fuel<1)return null;S.fuel--;return()=>S.fuel++}
+  if(item==='oil'){if(carriedOil){carriedOil=false;makeHeldOil().visible=false;return()=>{carriedOil=true;makeHeldOil().visible=true}}if(S.oil){S.oil=0;return()=>S.oil=1}return null}
+  const i=bag.indexOf(item);if(i<0)return null;bag.splice(i,1);drawBag();return()=>{bag.push(item);drawBag()}}
+function accept(item){
+  if(item==='can'){S.fuel++;return true}
+  if(item==='oil'){if(barrel())return false;if(window.ashoreNow){carriedOil=true;makeHeldOil().visible=true}else S.oil=1;return true}
+  if(!ITEMS[item]||!fits(item))return false;bag.push(item);drawBag();return true}
+function give(item){
+  if(!canTrade()){say('Get closer to your partner to trade.');return false}
+  const back=remove(item);if(!back)return false;const id=uid();
+  pending[id]={item,back,timer:setTimeout(()=>{if(pending[id]){pending[id].back();delete pending[id];say('No answer. You kept it.')}},8000)};
+  tell({k:'give',id,item});return true}
+window.coopGive=(k,act)=>{if(live()&&!S.dead&&!mate.dead)act('Give to partner',()=>{picked=-1;give(k)})};
+
+// ---- fuel: one shared pool, or a tank each ----
+function setFuel(own){ // the host splits or joins the tanks, so nothing is counted twice
+  if(!guest){if(own===personal)return;personal=own;const amt=own?Math.floor(S.fuel)/2|0:0;if(own)S.fuel-=amt;tell({k:'fm',own,amt});note(own?'Fuel tanks are now separate.':'Fuel is shared again.')}
+  else tell({k:'fa',own})}
+// floating cans go to whoever sails into them when tanks are separate
+window.coopCan=o=>{if(!live()||!personal||mate.dead)return false;
+  const d=(x,z)=>Math.hypot(o.position.x-x,o.position.z-z);if(!S.dead&&d(S.x,S.z)<=d(mate.x,mate.z))return false;tell({k:'can'});return true};
+
+// ---- pings ----
+function addPing(type,x,z,own){pings=pings.filter(p=>!(p.own===own&&p.type===type));
+  const m=new T.Mesh(new T.CylinderGeometry(.6,.6,90,8,1,true),new T.MeshBasicMaterial({color:KINDS[type][1],transparent:true,opacity:.3,fog:false,depthWrite:false,side:T.DoubleSide}));
+  m.position.set(x,45,z);scene.add(m);pings.push({type,x,z,own,m,until:Date.now()+(type==='danger'?30000:60000)})}
+function ping(type,x,z){if(!live())return;addPing(type,x,z,true);tell({k:'ping',type,x,z});note(`${KINDS[type][0]} pinged at ${xy(x,z)}.`)}
+function prune(all){pings=pings.filter(p=>{if(all||Date.now()>p.until){scene.remove(p.m);p.m.geometry.dispose();p.m.material.dispose();return false}return true})}
+
+// ---- downed players ----
+const baseSink=sink;
+sink=()=>{const was=S.dead,boatAt=[S.x,S.z,S.h];baseSink();if(was||!coop)return;
+  const onLand=land&&Date.now()-land.t<700,at=onLand?land:{x:S.x,z:S.z,rx:S.x,rz:S.z,cave:false};
+  me_={t:Date.now(),boat:boatAt,foot:!!onLand};tell({k:'down',x:at.x,z:at.z,rx:at.rx,rz:at.rz,cave:at.cave,foot:!!onLand})};
+const left=d=>Math.max(0,Math.ceil(WINDOW-(Date.now()-d.t)/1000));
+function inReach(){const a=mine();return a.cave===them.cave&&Math.hypot(a.rx-them.rx,a.rz-them.rz)<=REACH}
+function getUp(){
+  if(!S.dead||!me_||cut>=0||Date.now()-me_.t>(WINDOW+3)*1000)return false;
+  if(window.ashoreNow)tide.stop();tide.lungeHide();
+  let[x,z,h]=me_.boat;for(const q of isles){const d=Math.hypot(x-q.x,z-q.z);if(d<q.r+5){const k=(q.r+5)/(d||1);x=q.x+(d?x-q.x:1)*k;z=q.z+(z-q.z)*k}}
+  Object.assign(S,{x,z,h,v:0,dead:false,hp:Math.min(COST,D.hp),bump:8,hurt:8,angry:0,boost:0,oil:0});
+  stopWraiths();showCracks();boat.visible=true;running=true;document.body.classList.remove('cine');me_=null;note('Your partner repaired your boat. You are back.');return true}
+function calmMaw(){if(!guest){setMood('stalk',12);beast.stun=Math.max(beast.stun,5)}}
+
+// ---- messages ----
+function hear(m){
+  if(m.k==='give'){if(seen.has(m.id))return;seen.add(m.id);const ok=!S.dead&&accept(m.item);tell({k:'got',id:m.id,ok});if(ok)note(`Your partner gave you: ${m.item==='can'?'fuel':NAMES(m.item).toLowerCase()}.`)}
+  else if(m.k==='got'){const p=pending[m.id];if(!p)return;clearTimeout(p.timer);delete pending[m.id];if(m.ok)say('Handed over.');else{p.back();say('Your partner has no room for that.')}}
+  else if(m.k==='take'){if(shared[m.item]&&canTrade())give(m.item)}
+  else if(m.k==='stash')theirs={items:m.items||{},shared:m.shared||{}};
+  else if(m.k==='fm'){if(!guest)return;personal=m.own;if(m.own)S.fuel=m.amt;else tell({k:'fb',amt:S.fuel});note(m.own?'Fuel tanks are now separate.':'Fuel is shared again.')}
+  else if(m.k==='fb'){if(!guest&&!personal)S.fuel+=m.amt}
+  else if(m.k==='fa'){if(!guest)setFuel(m.own)}
+  else if(m.k==='can'){S.fuel++;tone(520,.15,.15);say('Fuel can aboard your tank.')}
+  else if(m.k==='ping'&&KINDS[m.type]){addPing(m.type,+m.x,+m.z,false);note(`Partner: ${KINDS[m.type][0].toLowerCase()} at ${xy(m.x,m.z)}.`)}
+  else if(m.k==='down'){them={...m,t:Date.now()};note(`Partner down at ${xy(m.x,m.z)}. ${WINDOW} seconds to reach them.`)}
+  else if(m.k==='revive'){const ok=getUp();if(ok)calmMaw();tell({k:ok?'revived':'norevive'})}
+  else if(m.k==='revived'){if(!asking)return;asking=0;them=null;S.hp=Math.max(1,S.hp-COST);S.hurt=Math.max(S.hurt,5);showCracks();calmMaw();note(`Partner revived. You gave ${COST} hearts of hull.`)}
+  else if(m.k==='norevive'){asking=0;say('Too late, or they are not ready yet.')}}
+// fuel is the one thing the shared-world messages would overwrite, so keep your own tank when separate
+const gameReceive=receive;
+receive=m=>{if(m.co){if(coop)hear(m.co);return}
+  if(personal&&(m.burn||m.fuel)&&!guest)return;
+  const fuel=S.fuel;gameReceive(m);if(personal&&guest&&m.b)S.fuel=fuel};
+
+// ---- minimap: your partner's face, pings and where they fell ----
+function face(){if(headImg)return headImg;
+  try{const r=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r.setSize(128,128,false);
+    const sc=new T.Scene(),c=new T.OrthographicCamera(-.52,.52,.52,-.52,.1,20),head=buildHero(tide.look()).head;head.position.set(0,0,0);head.rotation.set(0,0,0);
+    const sun=new T.DirectionalLight(0xffffff,.6);sun.position.set(1,2,4);sc.add(new T.HemisphereLight(0xffffff,0x554433,.8),sun,head);c.position.z=5;r.render(sc,c);
+    const img=new Image();img.src=r.domElement.toDataURL();r.dispose();r.forceContextLoss();headImg=img}
+  catch(e){headImg=new Image()}return headImg}
+function place(x,z,rim){const dx=x-S.x,dz=z-S.z,s=Math.sin(S.h),c=Math.cos(S.h);let a=(-dx*c+dz*s)*.5,b=-(dx*s+dz*c)*.5;const d=Math.hypot(a,b);if(d>rim){a*=rim/d;b*=rim/d}return[65+a,65+b]}
+function head(x,z,ring){const[a,b]=place(x,z,54),img=face();
+  mc.save();mc.beginPath();mc.arc(a,b,8.5,0,7);mc.fillStyle='#d6a480';mc.fill();mc.clip();if(img.complete&&img.naturalWidth){mc.fillStyle='#1e90ff';mc.fillRect(a-9,b-9,18,18);mc.drawImage(img,a-8.5,b-8,17,17)}mc.restore();
+  mc.lineWidth=2;mc.strokeStyle=ring;mc.beginPath();mc.arc(a,b,9,0,7);mc.stroke()}
+window.teamMap=()=>{if(!live())return;
+  for(const p of pings){const[a,b]=place(p.x,p.z,58),[,colour,mark]=KINDS[p.type];mc.fillStyle=colour;mc.beginPath();mc.arc(a,b,6,0,7);mc.fill();mc.fillStyle='#06141f';mc.font='bold 8px Georgia';mc.textAlign='center';mc.textBaseline='middle';mc.fillText(mark,a,b+.5)}
+  if(them&&mate.dead&&left(them)){head(them.x,them.z,'#ff6b5a');const[a,b]=place(them.x,them.z,54);mc.fillStyle='#fff';mc.font='bold 9px Georgia';mc.textAlign='center';mc.textBaseline='top';mc.fillText(left(them)+'s',a,b+10)}
+  else if(!S.dead&&!mate.dead){const p=partnerAt();head(p.x,p.z,'#fff')}};
+
+// ---- screen ----
+const mk=h=>{const t=document.createElement('template');t.innerHTML=h.trim();return document.body.appendChild(t.content.firstChild)};
+const coords=mk('<div id="tcoords"><div id="thead"></div><div id="txy"></div><button id="tping">Ping</button></div>');
+const teamBtn=mk('<button id="teambtn">Team</button>'),noteBox=mk('<div id="tnote" role="status"></div>'),reviveBtn=mk('<button id="trevive"></button>');
+const pingBar=mk('<div id="tpings"></div>'),panel=mk('<div id="tpanel" role="dialog" aria-label="Team"></div>');
+for(const id of[null,...Object.keys(KINDS)]){const b=pingBar.appendChild(document.createElement('button'));b.textContent=id?KINDS[id][2]+' '+KINDS[id][0]:'Close map';b.dataset.k=id||'';
+  b.onclick=()=>{if(!id){armed=null;zoomMap(false)}else armed=armed===id?null:id}}
+const hint=pingBar.appendChild(document.createElement('div'));hint.style.width='100%';
+// with a ping type chosen, a tap on the big map places it; otherwise a tap closes the map as before
+const tapMap=$('map').onpointerdown;
+$('map').onpointerdown=e=>{if(!bigMap||!armed||!live())return tapMap(e);e.preventDefault();
+  const r=$('map').getBoundingClientRect(),a=((e.clientX-r.left)/r.width*130-65)*2,b=((e.clientY-r.top)/r.height*130-65)*2,s=Math.sin(S.h),c=Math.cos(S.h);
+  ping(armed,S.x-c*a-s*b,S.z+s*a-c*b);armed=null};
+$('tping').onclick=e=>{const p=mine();ping('spot',p.x,p.z);e.currentTarget.blur()};
+teamBtn.onclick=()=>{panel.style.display=panel.style.display==='block'?'none':'block';drawn='';teamBtn.blur()};
+reviveBtn.onclick=()=>{if(them&&!asking){asking=Date.now();tell({k:'revive'})}reviveBtn.blur()};
+
+const tally=()=>bag.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{});
+function drawPanel(){
+  const p=partnerAt(),near=canTrade(),own=tally();
+  const sig=JSON.stringify([own,S.fuel,barrel(),theirs,shared,personal,near,mate.dead,mate.hp,mate.oil,mate.carry,p.foot,p.cave,Math.round(p.x/5),Math.round(p.z/5)]);
+  if(sig===drawn)return;drawn=sig;const scroll=panel.scrollTop;panel.textContent='';
+  const add=(tag,text,to=panel)=>{const e=to.appendChild(document.createElement(tag));if(text!==undefined)e.textContent=text;return e};
+  const row=(text,label,act,off)=>{const r=add('div');r.className='r';add('span',text,r);const b=add('button',label,r);b.disabled=!!off;b.onclick=()=>{act();drawn='';b.blur()}};
+  add('h3','Partner');add('div',mate.dead?'Down':`Hull ${'♥'.repeat(Math.max(0,mate.hp))} · ${p.cave?'in the cave':p.foot?'on an island':'at sea'}${mate.oil||mate.carry?' · has oil':''}`);add('div',xy(p.x,p.z));
+  add('h3','Give');if(!near)add('div',`Come within ${TRADE} m of your partner to trade.`);
+  for(const[k,n]of Object.entries(own))row(`${ITEMS[k].name} ×${n}`,'Give',()=>give(k),!near);
+  if(personal&&S.fuel>=1)row(`Tank fuel ×${Math.floor(S.fuel)}`,'Give 1',()=>give('can'),!near);
+  if(barrel())row('Oil barrel','Give',()=>give('oil'),!near||mate.oil||mate.carry);
+  if(!Object.keys(own).length&&!barrel()&&!(personal&&S.fuel>=1))add('div','You have nothing to give yet.');
+  const open=Object.entries(theirs.items).filter(([k,n])=>ITEMS[k]&&theirs.shared[k]&&n>0);
+  add('h3','Your partner shares');if(!open.length)add('div','Nothing right now.');
+  for(const[k,n]of open)row(`${ITEMS[k].name} ×${n}`,'Take 1',()=>tell({k:'take',item:k}),!near);
+  add('h3','What you share');
+  const check=(text,on,change)=>{const r=add('label');r.className='r';add('span',text,r);const c=add('input',undefined,r);c.type='checkbox';c.checked=on;c.onchange=()=>{change(c.checked);drawn=''}};
+  check('Boat fuel (one pool for both)',!personal,v=>setFuel(!v));
+  for(const k in ITEMS)check(ITEMS[k].name,!!shared[k],v=>{shared[k]=v;try{localStorage.setItem('tide-shared',JSON.stringify(shared))}catch(e){}});
+  add('div','Unticked supplies stay personal.');
+  const foot=add('div');foot.style.cssText='display:flex;gap:8px;justify-content:center;margin-top:12px';
+  add('button','Open ping map',foot).onclick=()=>{panel.style.display='none';zoomMap(true)};add('button','Close',foot).onclick=()=>panel.style.display='none';
+  panel.scrollTop=scroll}
+
+function reset(){prune(true);theirs={items:{},shared:{}};sentStash='';personal=false;me_=them=land=armed=null;asking=0;for(const id in pending)clearTimeout(pending[id].timer);pending={};headImg=null;drawn=''}
+function tick(){
+  const session=live()?conn:null;if(session!==link){reset();link=session}
+  const f=footState();if(f)land={...mine(),t:Date.now()};
+  prune(false);
+  const playing=running&&$('over').style.display==='none';
+  if(link){const stash=JSON.stringify({k:'stash',items:tally(),shared});if(stash!==sentStash&&!document.hidden){sentStash=stash;tell(JSON.parse(stash))}}
+  if(asking&&Date.now()-asking>5000)asking=0;
+  if(me_&&!S.dead)me_=null;if(them&&(!link||!left(them)||them.t<Date.now()-2000&&!mate.dead))them=null;
+  const on=!!link&&playing;
+  teamBtn.style.display=on&&!S.dead?'block':'none';if(!on||S.dead)panel.style.display='none';else if(panel.style.display==='block')drawPanel();
+  let text='';
+  if(on&&them&&mate.dead&&!S.dead)text=`Partner down · ${left(them)} s\n${xy(them.x,them.z)}`;
+  else if(on&&me_&&S.dead&&left(me_))text=`Your partner has ${left(me_)} s to reach you`;
+  noteBox.style.display=text?'block':'none';noteBox.style.whiteSpace='pre-line';if(noteBox.textContent!==text)noteBox.textContent=text;
+  const show=!!(on&&them&&mate.dead&&!S.dead&&inReach());
+  reviveBtn.style.display=show?'block':'none';
+  if(show){const weak=S.hp<=COST,busy=mate.dying||!!asking;reviveBtn.disabled=weak||busy;
+    const label=weak?`Need ${COST+1} hearts to revive`:mate.dying?'Wait a moment…':asking?'Repairing…':`Revive partner (costs ${COST} ♥)`;if(reviveBtn.textContent!==label)reviveBtn.textContent=label}
+  if(!bigMap)armed=null}
+setInterval(tick,150);
+
+// coordinates sit under the compass heading, below the minimap
+function layout(){requestAnimationFrame(layout);
+  const playing=running&&$('over').style.display==='none'&&!document.body.classList.contains('cine')&&!document.body.classList.contains('intower');
+  pingBar.style.display=playing&&bigMap&&live()?'flex':'none';
+  if(pingBar.style.display==='flex'){for(const b of pingBar.querySelectorAll('button'))b.setAttribute('aria-pressed',!!armed&&b.dataset.k===armed);const t=armed?'Tap the map to place it.':'Pick a type, then tap the map.';if(hint.textContent!==t)hint.textContent=t}
+  const show=playing&&!bigMap;coords.style.display=show?'flex':'none';if(!show){tide.bar.style.marginTop='';return}
+  const map=$('map').getBoundingClientRect(),w=map.width||130,n=tide.needle,under=window.ashoreNow&&n.offsetHeight&&n.textContent;
+  coords.style.width=w+'px';coords.style.left=(map.width?map.left:innerWidth-w-10)+'px';coords.style.top=(under?n.getBoundingClientRect().bottom+1:map.width?map.bottom+3:10)+'px';
+  const p=mine(),deg=((180-p.h*57.3)%360+360)%360;
+  const dir=!window.ashoreNow&&tide.compass()?'Heading '+'N NE E SE S SW W NW'.split(' ')[Math.round(deg/45)%8]:'';
+  if($('thead').textContent!==dir)$('thead').textContent=dir;const at=(p.cave?'Cave · ':'')+xy(p.x,p.z);if($('txy').textContent!==at)$('txy').textContent=at;
+  $('tping').style.display=live()&&!S.dead?'':'none';
+  tide.bar.style.marginTop=window.ashoreNow?coords.offsetHeight+'px':''}
+requestAnimationFrame(layout);
 })();
 </script>
 </body></html>
